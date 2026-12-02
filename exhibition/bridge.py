@@ -1,8 +1,9 @@
-"""Uses the original adapters, instruction, settings and seed progression unchanged."""
+"""Exhibition feedback bridge with an explicit optional appearance-reference policy."""
 import time
 from app import DEFAULTS, now
 from models import LocalModels, VISION_INSTRUCTION
 from .archive import archive_frame, write_json
+from .appearance import reference_strength, validate_mode, POLICY
 
 class Bridge:
     def __init__(self, config, adapter=None):
@@ -31,7 +32,12 @@ class Bridge:
             manifest['environment'] = environment()
         else:
             manifest['provenance'] = 'Injected test adapter; no verified local inference'
-        write_json(archive / 'manifest.json', manifest)
+        mode=validate_mode(job.get('appearance_mode','text-only'))
+        if mode=='slow-drift' and not callable(getattr(self.adapter,'generate_reference',None)):
+            raise ValueError('Slow drift needs the updated PC reference-image adapter')
+        manifest['generation_policy']={'appearance_mode':mode,'version':POLICY if mode=='slow-drift' else 'text-only-v1'}
+        write_json(archive / 'manifest.json',manifest)
+        reference_png=None
         prompt = ''
         for iteration in range(1, job['iterations'] + 1):
             if stop.is_set():
@@ -41,8 +47,16 @@ class Bridge:
             pending = work / 'pending.png'
             if iteration == 1:
                 raw = (work / 'input.png').read_bytes()
+                if mode=='slow-drift':reference_png=raw
+                generation={'method':'upload'}
             else:
-                self.adapter.generate(prompt, pending, settings, seed, work / 'worker.log')
+                strength=reference_strength(mode,iteration)
+                if strength is not None:
+                    self.adapter.generate_reference(prompt,pending,settings,seed,work/'worker.log',reference_png,strength)
+                else:
+                    reference_png=None
+                    self.adapter.generate(prompt, pending, settings, seed, work / 'worker.log')
+                generation=dict(getattr(self.adapter,'last_generation_options',None) or {'method':'text-to-image','steps':settings.get('steps',1)})
                 raw = pending.read_bytes()
             if stop.is_set():
                 break
@@ -53,6 +67,7 @@ class Bridge:
             caption = self.adapter.describe(raw, settings, seed)
             record = {'iteration': iteration, 'time': now(), 'seed': seed,
                       'source': 'upload' if iteration == 1 else 'generated',
+                      'appearance_mode':mode, 'generation':generation,
                       'input': prompt, 'caption': caption,
                       'inference_sha256': __import__('hashlib').sha256(raw).hexdigest(),
                       'vision_options': getattr(self.adapter, 'last_vision_options', None), 'seconds': round(time.monotonic()-started, 3)}

@@ -75,12 +75,16 @@ def main():
     parser.add_argument('--change-archive',action='store_true')
     parser.add_argument('--lossless',action='store_true')
     parser.add_argument('--iterations',type=int,default=6)
+    parser.add_argument('--appearance-mode',choices=('slow-drift','text-only'),help='Saved PC policy; defaults to slow-drift for new installations')
     parser.add_argument('--configure-tunnel',action='store_true')
     parser.add_argument('--rotate-invite',action='store_true',help='Replace the NFC invitation and invalidate visitor sessions')
     args=parser.parse_args();args.work.mkdir(parents=True,exist_ok=True)
     with instance_lock(args.work/'pc-host.lock'):
         archive=choose_archive(args.work,args.archive,args.change_archive)
         config=Config(args.work,archive,lossless=args.lossless,iterations=args.iterations,auto_accept=True,buffered=True,exclusive_session=True,display_host=True)
+        from .appearance import load_mode, save_mode
+        config.appearance_mode=load_mode(args.work,args.appearance_mode)
+        save_mode(args.work,config.appearance_mode)
         invite_url=configure_invitation(config,args.rotate_invite)
         key_file=args.work/'worker.key'
         if not key_file.exists():atomic(key_file,secrets.token_urlsafe(48).encode())
@@ -113,6 +117,7 @@ def main():
             print('NFC / QR invitation URL file: '+str(invite_url)+' (keep private; use this complete URL for the tag).',flush=True)
             print('Operator dashboard: https://telephone-control.brulab.eu (configure Cloudflare Access before publishing).',flush=True)
             print('PC HOST: uploader 127.0.0.1:8780; private controls 127.0.0.1:8781.',flush=True)
+            print('New visitor appearance mode: '+config.appearance_mode+' (saved; selectable in operator Settings).',flush=True)
             print('Archive: '+str(config.archive)+'; PC control key file: '+str(key_file),flush=True)
             print('Use one PC-side tunnel with public upload and Access-protected control hostnames. Stop the old Mac connector before migration.',flush=True)
             if not token_file.exists():print('No saved connector token: start the configured Windows cloudflared service, or restart with --configure-tunnel.',flush=True)

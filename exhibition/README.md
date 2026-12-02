@@ -175,3 +175,27 @@ stored outside the extracted source tree; no folder or tunnel reconfiguration is
 needed just to apply this update. Do not copy the Mac's private token files to a
 public folder. Actual Windows GPU and simultaneous-phone testing through Cloudflare
 still need to be done on the installed host.
+
+### Early photo reference (PC host)
+
+The operator can choose **Slow drift** or **Text only** in Settings and history.
+The PC remembers the choice for future visitors; changing it does not change an
+active turn. New PC installations default to Slow drift. Existing jobs without
+a recorded mode retain the original text-only behavior. `--appearance-mode` on
+the PC host explicitly selects and saves either `slow-drift` or `text-only`.
+
+Slow drift uses the original upload as a gentle visual reference for the first
+three generated frames (frames 2–4 including the original as frame 1). SD-Turbo
+image-to-image uses four requested steps with strengths 0.35, 0.50 and 0.75
+respectively (one, two and three effective denoising steps). Every prompt still
+comes from the preceding image's description. Later images use text-to-image.
+This may retain appearance longer, but does not guarantee face identity.
+
+The reference is a separate 512×512 RGB copy, fitted with padding without cropping
+or stretching. Full-resolution source pixels and the original vision input are
+unchanged. The image-to-image pipeline shares existing SD-Turbo components and
+downloads no additional weights. GPU offloading between image and vision stages
+is retained. Manifest policy, per-frame method/strength/reference hashes and CSV
+columns distinguish this experiment from text-only runs. The Mac forwards the
+choice to the PC and does not run inference. Restart updated PC/Mac processes
+to load these changes.

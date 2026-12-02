@@ -19,11 +19,14 @@ class Config:
     exclusive_session: bool = False
     invite_key: str | None = field(default=None, repr=False)
     public_url: str = 'https://telephone.brulab.eu'
+    appearance_mode: str = 'text-only'
 
     def __post_init__(self):
         self.work = Path(self.work).expanduser().resolve()
         self.archive = Path(self.archive).expanduser().resolve()
         if self.work == self.archive or self.work in self.archive.parents or self.archive in self.work.parents:
             raise ValueError('Work and archive folders must be separate')
+        from .appearance import validate_mode
+        validate_mode(self.appearance_mode)
         if not (1 <= self.iterations <= 100 and 1 <= self.queue_limit <= 100 and 1 <= self.quality <= 100 and self.upload_edge >= 0):
             raise ValueError('Invalid exhibition limits')

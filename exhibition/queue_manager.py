@@ -148,7 +148,7 @@ class Manager:
                        'intake': 'automatic' if self.config.auto_accept else 'operator',
                        'session_managed': self.config.exclusive_session, 'revealed': 0, 'ready_frames': 0, 'iterations': self.config.iterations, 'upload_bytes': len(raw),
                        'upload_format': source_format, 'upload_width': source_size[0], 'upload_height': source_size[1],
-                       'normalized_width': im.width, 'normalized_height': im.height}
+                       'normalized_width': im.width, 'normalized_height': im.height, 'appearance_mode': self.config.appearance_mode}
                 if key_hash:
                     job['upload_key_hash'] = key_hash
                 atomic(self.config.work / jid / 'input.png', output.getvalue())
@@ -172,6 +172,14 @@ class Manager:
                 for item in list(self.jobs.values()):
                     if item['status'] in ('pending', 'queued'):
                         self.action('reject', item['id'])
+                return
+            if action == 'appearance':
+                from .appearance import validate_mode, save_mode
+                validate_mode(value)
+                if value=='slow-drift' and not (self.bridge and callable(getattr(self.bridge.adapter,'generate_reference',None))):
+                    raise ValueError('Slow drift requires the updated PC host; current inference adapter is text-only')
+                if self.config.display_host:save_mode(self.config.work,value)
+                self.config.appearance_mode=value
                 return
             if action == 'iterations':
                 if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 100:

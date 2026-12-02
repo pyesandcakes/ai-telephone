@@ -157,7 +157,8 @@ def handler_for(manager, private=False):
                 with manager.lock:
                     return self.send(200, {'jobs': list(manager.jobs.values()), 'paused': manager.paused, 'accepting': manager.accepting(), 'uploading': bool(manager.live_lease()),
                                           'session': manager.jobs.get(manager.session_id) if manager.session_id else None, 'auto_accept': manager.config.auto_accept,
-                                          'iterations': manager.config.iterations, 'processing_enabled': manager.processing_enabled,
+                                          'iterations': manager.config.iterations, 'appearance_mode': manager.config.appearance_mode,
+                                          'appearance_modes': ['text-only','slow-drift'] if manager.bridge and callable(getattr(manager.bridge.adapter,'generate_reference',None)) else ['text-only'], 'processing_enabled': manager.processing_enabled,
                                           'submissions': len(manager.jobs), 'generated_images': sum(r['source'] == 'generated' for r in records),
                                           'archive_bytes': sum(r.get('archive_bytes',0) for r in records) if getattr(manager.config,'home_archive',False) else archive_bytes, 'archive_status': 'home PC configured; cloud sync not verified' if getattr(manager.config,'home_archive',False) else archive_status, 'runtime_error': manager.runtime_error, 'gateway': 'listening on 127.0.0.1:8780', 'archived_frames': len(records),
                                           'current_iteration': manager.frame[1]['iteration'] if manager.frame else 0,

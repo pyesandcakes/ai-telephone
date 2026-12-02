@@ -212,3 +212,31 @@ Source packages were built separately under /private/tmp/ai-telephone-progress,
 leaving the user's existing deletion of downloads/AI-Telephone-Windows.zip and
 unrelated .DS_Store change untouched. Applying source files and restarting the
 running Mac/PC instances is still needed for those processes to load this update.
+
+
+## Early photo reference — 2026-12-02
+
+Added the requested selectable Slow drift mode to the PC host and operator UI.
+Frames 2–4 use the original upload as an image-to-image reference at strengths
+0.35/0.50/0.75 with four requested steps (1/2/3 effective steps). Each prompt
+continues to use the previous frame's description, and later frames return to
+text-to-image. The mode is saved for future turns and snapshotted per job; old
+jobs without a mode remain text-only. Unsupported adapters fail explicitly.
+The operator Space shortcut ignores the new selector while it has focus.
+
+The conditioning image is a separate padded 512×512 RGB copy. Original input,
+vision input, original application modules, seed progression and canonical hashes
+are unchanged. Manifest/records/CSV record the policy, method, strengths and
+reference/conditioning hashes. The image-to-image pipeline shares checkpoint
+components; CUDA cleanup and conservative offloading remain in place.
+
+150 Python tests passed in 39.051 seconds, including nine new appearance tests
+covering the exact schedule, feedback prompts, source preservation, persistence,
+old-job compatibility, component reuse, CUDA cleanup and invalid strengths. All
+four JavaScript harnesses passed. An actual pinned SD-Turbo/Diffusers 0.35.1
+image-to-image smoke on Mac MPS produced finite 512×512 output and confirmed
+shared UNet/VAE object identity. It used synthetic input, not a face quality test.
+Its 17.64-second load/inference total is not an RTX 3060 benchmark. Actual Windows
+CUDA timing and likeness remain manual checks after deployment. No live visitor
+session or tunnel was changed. Packages are built under /private/tmp/ai-telephone-
+slow-drift; existing unrelated repository changes are preserved.

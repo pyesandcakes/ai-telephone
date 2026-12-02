@@ -1,7 +1,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../web/dashboard.js'),'utf8');
 (async()=>{
- const elements={};for(const id of ['unlock','control-key','present','image-screen','text-screen','reveal','end','pause','resume','set','iterations','health','turn-state','turn-help','notice','jobs','live','caption','generation-progress','generation-meter','generation-label','generation-detail'])elements[id]={dataset:{},value:'',replaceChildren(){},append(){}};
+ const elements={};for(const id of ['unlock','control-key','present','image-screen','text-screen','reveal','end','pause','resume','set','iterations','health','turn-state','turn-help','notice','jobs','live','caption','generation-progress','generation-meter','generation-label','generation-detail','appearance','save-appearance','appearance-help'])elements[id]={dataset:{},value:'',replaceChildren(){},append(){}};
+ const listeners={},documentMock={getElementById:id=>elements[id],activeElement:{tagName:'BODY'},addEventListener:(name,fn)=>listeners[name]=fn};
  const requests=[],store=new Map(),session='a'.repeat(32);
  let dashboard={session:{id:session,status:'completed',revealed:1,ready_frames:3},iterations:3,jobs:[],paused:false,processing_enabled:true,free_bytes:1000,archive_bytes:0};
  const fetch=async(url,options={})=>{
@@ -10,7 +11,7 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../web/dashboa
   if(url==='/api/display-action')data={accepted:true,already_applied:false};
   return {ok:true,headers:{get:()=> 'application/json'},json:async()=>data};
  };
- vm.runInNewContext(source,{document:{getElementById:id=>elements[id],addEventListener(){}},location:{hash:'',pathname:'/'},history:{replaceState(){}},sessionStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},URLSearchParams,fetch,setTimeout(){},window:{open(){}},URL:{}});
+ vm.runInNewContext(source,{document:documentMock,location:{hash:'',pathname:'/'},history:{replaceState(){}},sessionStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},URLSearchParams,fetch,setTimeout(){},window:{open(){}},URL:{}});
  assert.equal(elements.unlock.hidden,false);assert.equal(requests.length,0);
  elements['control-key'].value='private-control-key';await elements.unlock.onsubmit({preventDefault(){}});
  assert.equal(elements['generation-meter'].value,100);
@@ -29,6 +30,13 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../web/dashboa
  assert.match(elements['generation-detail'].textContent,/1 downloaded/);
  dashboard.display_connected=false;await elements.unlock.onsubmit({preventDefault(){}});
  assert.match(elements['generation-detail'].textContent,/Last reported/);
+ dashboard.appearance_modes=['text-only','slow-drift'];dashboard.appearance_mode='slow-drift';
+ await elements.unlock.onsubmit({preventDefault(){}});
+ assert.equal(elements.appearance.disabled,false);
+ elements.appearance.value='slow-drift';await elements['save-appearance'].onclick();
+ assert.ok(requests.some(r=>r.options.body&&JSON.parse(r.options.body).action==='appearance'));
+ documentMock.activeElement={tagName:'SELECT'};
+ listeners.keydown({code:'Space',repeat:false,preventDefault(){throw Error('Selector Space must not reveal an image');}});
  dashboard.session=null;await elements.unlock.onsubmit({preventDefault(){}});
  assert.equal(elements['generation-progress'].hidden,true);
  console.log('Passed: private browser unlocking, authenticated requests, simplified controls and session-guarded remote reveal.');

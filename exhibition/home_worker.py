@@ -26,23 +26,57 @@ MAX_BODY=128*1024*1024
 
 class HomeModels(ExhibitionModels):
     """Keep SD weights in host RAM, release CUDA before Qwen to bound 12-GB usage."""
-    def __init__(self):self.pipe=None
+    def __init__(self):
+        self.pipe=None;self.reference_pipe=None;self.model_key=None
+        self.reference_key=None;self.reference_image=None;self.reference_metadata=None
+        self.last_generation_options=None
+
     def generate(self,prompt,destination,settings,seed,log_path):
+        return self._generate(prompt,destination,settings,seed)
+
+    def generate_reference(self,prompt,destination,settings,seed,log_path,reference_png,strength):
+        if isinstance(strength,bool) or not isinstance(strength,(int,float)) or not .25 <= strength <= 1:
+            raise ValueError('Reference strength must be between 0.25 and 1 for SD-Turbo')
+        from .appearance import prepare_reference
+        identity=hashlib.sha256(reference_png).hexdigest()
+        if identity!=self.reference_key:
+            self.reference_image,self.reference_metadata=prepare_reference(reference_png)
+            self.reference_key=identity
+        return self._generate(prompt,destination,settings,seed,strength)
+
+    def _generate(self,prompt,destination,settings,seed,strength=None):
+        self.last_generation_options=None
         import torch
-        from diffusers import AutoPipelineForText2Image
+        from diffusers import AutoPipelineForText2Image, AutoPipelineForImage2Image
         if not torch.cuda.is_available():raise RuntimeError('CUDA GPU is not available on the home worker')
-        if self.pipe is None:
+        key=(settings['image_model'],settings['revision'])
+        if self.pipe is None or self.model_key!=key:
+            self.reference_pipe=None
             self.pipe=AutoPipelineForText2Image.from_pretrained(settings['image_model'],revision=settings['revision'],torch_dtype=torch.float16,use_safetensors=True,variant='fp16')
-            self.pipe.enable_attention_slicing()
-        pipe=self.pipe.to('cuda')
+            self.pipe.enable_attention_slicing();self.model_key=key
+        options={'method':'text-to-image','steps':settings['steps'],'guidance_scale':0.0,'dimensions':[512,512]}
+        arguments={'prompt':prompt,'num_inference_steps':settings['steps'],'guidance_scale':0.0,'width':512,'height':512,
+                   'generator':torch.Generator(device='cpu').manual_seed(seed),'output_type':'latent'}
+        pipe=self.pipe
+        if strength is not None:
+            if self.reference_pipe is None:
+                # Reuse the same checkpoint components; no second model download/allocation.
+                self.reference_pipe=AutoPipelineForImage2Image.from_pipe(self.pipe)
+            pipe=self.reference_pipe
+            arguments.pop("width");arguments.pop("height")
+            arguments.update(image=self.reference_image,strength=strength,num_inference_steps=4)
+            options.update(method='image-to-image',steps=4,strength=strength,effective_denoise_steps=int(4*strength),**self.reference_metadata)
         try:
-            latents=pipe(prompt=prompt,num_inference_steps=settings['steps'],guidance_scale=0.0,width=512,height=512,generator=torch.Generator(device='cpu').manual_seed(seed),output_type='latent').images
+            pipe=pipe.to('cuda')
+            latents=pipe(**arguments).images
             if not torch.isfinite(latents).all():raise ValueError('Image model produced non-finite latents')
             with torch.no_grad():pixels=pipe.vae.decode(latents/pipe.vae.config.scaling_factor,return_dict=False)[0]
             if not torch.isfinite(pixels).all():raise ValueError('Image decoder produced non-finite pixels')
             image=pipe.image_processor.postprocess(pixels,output_type='pil')[0].convert('RGB')
             Image.frombytes('RGB',image.size,image.tobytes()).save(destination,'PNG')
+            self.last_generation_options=options
         finally:
+            # Both pipelines share components. Free CUDA before the vision call as before.
             self.pipe.to('cpu')
             torch.cuda.empty_cache()
 

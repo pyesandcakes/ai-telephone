@@ -109,7 +109,7 @@ class DisplayCache:
             with self.lock:jid=self.state['session']
             if not jid:return {'ended':True}
             result=json.loads(self.remote.request('/api/display-action',json.dumps({'action':'end','session':jid}).encode(),timeout=5))
-        elif action in ('pause','iterations','retry','recover','reset'):
+        elif action in ('pause','iterations','appearance','retry','recover','reset'):
             result=json.loads(self.remote.request('/api/action',json.dumps(data).encode(),timeout=5))
         else:raise ValueError('Unsupported display control')
         return result

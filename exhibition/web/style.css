@@ -24,3 +24,5 @@
 .hdmi-fullscreen .exhibition-screen{height:100dvh;min-height:0;overflow:hidden}.hdmi-fullscreen .exhibition-screen #art{flex:1;min-height:0;height:0;max-height:none;object-fit:contain}.hdmi-fullscreen .exhibition-screen #screen-state{flex:none}.hdmi-fullscreen .exhibition-screen #interpretation{flex:0 1 auto;max-height:28dvh;overflow:auto;line-height:1.35}.hdmi-fullscreen.text-screen .exhibition-screen #interpretation{max-height:85dvh}.hdmi-fullscreen.image-screen #art{width:96vw}
 
 .fullscreen-idle{cursor:none}
+
+.operator select{font:inherit;max-width:100%;padding:10px;border:1px solid #50566a;border-radius:12px;background:#20232d;color:#f5f5f7}

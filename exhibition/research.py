@@ -18,12 +18,16 @@ def export(config):
                        'archive_sha256': record['archive_sha256']})
     output = io.StringIO(newline='')
     columns = ['run_id', 'iteration', 'time', 'seed', 'source', 'input', 'caption', 'seconds',
-               'inference_sha256', 'archive_sha256', 'inference_bytes', 'archive_bytes', 'archive_image']
+               'inference_sha256', 'archive_sha256', 'inference_bytes', 'archive_bytes', 'archive_image',
+               'appearance_mode','generation_method','reference_strength','reference_sha256','conditioning_sha256']
     writer = csv.DictWriter(output, columns, extrasaction='ignore')
     writer.writeheader()
     # CSV is research data. Text is escaped against spreadsheet formula execution.
     for record in records:
-        writer.writerow({k: "'"+v if isinstance(v,str) and v.startswith(('=', '+', '-', '@')) else v for k,v in record.items()})
+        generation=record.get('generation',{})
+        row={**record,'generation_method':generation.get('method',''),'reference_strength':generation.get('strength',''),
+             'reference_sha256':generation.get('reference_sha256',''),'conditioning_sha256':generation.get('conditioning_sha256','')}
+        writer.writerow({k: "'"+v if isinstance(v,str) and v.startswith(('=', '+', '-', '@')) else v for k,v in row.items()})
     atomic(config.archive / 'master_dataset.csv', output.getvalue().encode())
     atomic(config.archive / 'events.jsonl', ''.join(json.dumps(e)+'\n' for e in events).encode())
     atomic(config.archive / 'interpretations.jsonl', ''.join(json.dumps(r,ensure_ascii=False)+'\n' for r in records).encode())

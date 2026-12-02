@@ -21,8 +21,9 @@ $('image-screen').onclick=()=>window.open('/image#token='+encodeURIComponent(tok
 $('text-screen').onclick=()=>window.open('/text#token='+encodeURIComponent(token),'_blank');
 $('present').onclick=()=>window.open('/display#token='+encodeURIComponent(token),'_blank');
 $('reveal').onclick=()=>action('reveal');$('end').onclick=()=>action('end');
-document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&!['INPUT','TEXTAREA','BUTTON'].includes(document.activeElement.tagName)){e.preventDefault();action('reveal');}});
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&!['INPUT','TEXTAREA','BUTTON','SELECT'].includes(document.activeElement.tagName)){e.preventDefault();action('reveal');}});
 $('pause').onclick=()=>action('pause',null,true);$('resume').onclick=()=>action('pause',null,false);$('set').onclick=()=>action('iterations',null,Number($('iterations').value));
+$('save-appearance').onclick=()=>action('appearance',null,$('appearance').value);
 async function privateImage(url,img){const r=await fetch(url,{headers});if(!r.ok)return;const u=URL.createObjectURL(await r.blob());img.onload=()=>URL.revokeObjectURL(u);img.src=u;img.hidden=false;}
 async function refresh(){
  const r=await fetch('/api/dashboard',{headers});if(!r.ok){$('unlock').hidden=false;throw Error('Unlock controls with the PC control key. If Access has expired, reload this page to sign in again.');}
@@ -41,8 +42,12 @@ async function refresh(){
   $('generation-label').textContent=`Preparation ${percent}% · ${prepared} of ${total} images ready`;
   const stopped=['error','interrupted','stopped','cancelled','recovered'].includes(job.status);
   $('generation-detail').textContent=(d.display_client&&!d.display_connected?'Connection lost · Last reported progress. ':stopped?'Preparation stopped. ':prepared===total?'All images prepared. ':'Updates when each image finishes processing. ')+
-    'Includes the original photo.'+(d.display_client?` ${job.cached_frames??job.ready_frames??0} downloaded to this Mac.`:'');
+    'Includes the original photo.'+(job.appearance_mode==='slow-drift'?' Slow drift mode.':' Text-only mode.')+(d.display_client?` ${job.cached_frames??job.ready_frames??0} downloaded to this Mac.`:'');
  }
+ const supported=(d.appearance_modes||['text-only']).includes('slow-drift');
+ $('appearance').disabled=!supported;$('save-appearance').disabled=!supported;
+ if(!$('appearance').dataset.loaded||lastAction==='appearance'){$('appearance').value=d.appearance_mode||'text-only';$('appearance').dataset.loaded='true';if(lastAction==='appearance')lastAction=null;}
+ $('appearance-help').textContent=supported?'Applies to the next visitor. Slow drift uses the original photo for the first 3 transformations, then returns to text-only. Likeness is not guaranteed.':'This PC host supports text-only generation. Update the PC host to enable Slow drift.';
  if(!$('iterations').dataset.loaded){$('iterations').value=d.iterations;$('iterations').dataset.loaded='true';}
  $('pause').hidden=!!d.paused;$('resume').hidden=!d.paused;$('end').disabled=!job&&!d.uploading;
  $('turn-state').textContent=job?['error','interrupted'].includes(job.status)?'This turn needs attention':job.close_requested?'Ending turn safely…':`${job.status==='completed'?'Ready to play':'Preparing images'} · ${job.ready_frames||0} ready · ${job.revealed||0} shown`:d.uploading?'Receiving a photo…':d.paused?'Intake paused':d.display_client&&!d.display_connected?'PC disconnected · Waiting to reconnect':'Ready for the next visitor';
