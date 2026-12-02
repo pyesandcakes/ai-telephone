@@ -4,6 +4,7 @@ import secrets
 import shutil
 import threading
 import time
+import re
 import warnings
 from PIL import Image, ImageOps, UnidentifiedImageError
 from app import now
@@ -209,6 +210,18 @@ class Manager:
 
     def publish_for(self, job, raw, record):
         with self.lock:
+            if self.config.display_host:
+                image=Image.open(io.BytesIO(raw)).convert('RGB')
+                image.thumbnail((2048,2048));image.info.clear()
+                output=io.BytesIO();image.save(output,'WEBP',quality=92,method=4)
+                data=output.getvalue()
+                from .archive import digest
+                folder=self.config.work/job['id']
+                atomic(folder/f"{record['iteration']:06d}.display.webp",data)
+                write_json(folder/f"{record['iteration']:06d}.display.json",{k:record[k] for k in ('iteration','caption','time','source')})
+                meta=json.loads((folder/f"{record['iteration']:06d}.display.json").read_text())
+                meta.update(display_sha256=digest(data),display_bytes=len(data),display_dimensions=image.size)
+                write_json(folder/f"{record['iteration']:06d}.display.json",meta)
             job['ready_frames'] = record['iteration']
             if record.get('archive_location')=='home_pc':
                 job['archive_on_home']=True
@@ -239,6 +252,32 @@ class Manager:
         self.interaction(job, 'frame_revealed', iteration=index)
         return {'advanced': True, 'iteration': index}
 
+    def acknowledge_display(self, data):
+        jid=data.get('session')
+        if not isinstance(jid,str) or not re.fullmatch('[a-f0-9]{32}',jid):
+            raise ValueError('Invalid display session')
+        index=data.get('iteration')
+        if self.session_id != jid:
+            job=self.jobs.get(jid)
+            if job and job.get('session_closed') and isinstance(index,int) and index<=job.get('revealed',0):
+                return {'accepted':True,'already_applied':True}
+            raise ValueError('Stale display session')
+        job=self.jobs[jid]
+        if isinstance(index,bool) or not isinstance(index,int) or index<2:
+            raise ValueError('Invalid display iteration')
+        if index<=job.get('revealed',0):
+            return {'accepted':True,'already_applied':True}
+        if index != job.get('revealed',0)+1 or index>job.get('ready_frames',0):
+            raise ValueError('Display must reveal the next completed frame')
+        # The authenticated display has already debounced the physical press. Replays use an
+        # expected frame number so a dropped acknowledgement never advances twice.
+        self.last_press=0
+        result=self.reveal()
+        if not result.get('advanced'):
+            raise ValueError('Display frame is not ready')
+        self.interaction(job,'display_confirmed',iteration=index,client_time=str(data.get('client_time',''))[:100],event_id=str(data.get('event_id',''))[:100])
+        return {'accepted':True,'iteration':index}
+
     def end_session(self):
         if not self.session_id:
             return {'ended': True}
@@ -255,6 +294,9 @@ class Manager:
         job['session_closed'] = now()
         self.save(job)
         self.interaction(job, 'session_ended', status=job['status'])
+        if self.config.display_host and job.get('cleaned'):
+            for pattern in ('*.display.webp','*.display.json'):
+                for file in (self.config.work/job['id']).glob(pattern):file.unlink(missing_ok=True)
         self.session_id = None
         self.last_press = 0
         self.frame = None

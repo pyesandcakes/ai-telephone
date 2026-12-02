@@ -1,5 +1,7 @@
 # AI Telephone Exhibition Mode
 
+> Current demo-day architecture: the Windows PC hosts the uploader, session manager, inference and OneDrive archive. The Mac is a standard-library display/button client with a verified playback cache. Start with [home/README.md](home/README.md) for migration and setup. The local and per-image remote modes below remain compatibility paths; the PC-host mode is activated with `--configure-host`.
+
 An isolated uploader and optional inference runtime using the original vision instruction, pinned image revision and seed progression. Exhibition vision increases its context window only after an explicit context-overflow rejection, without resizing or re-encoding inference pixels; the actual vision options are recorded per frame. No changes to the original app, controller, replay, model adapters or run files. Start the original app with its original launcher as before.
 
 ## Start on Mac
@@ -125,7 +127,7 @@ The archive-owning computer's OneDrive desktop client handles cloud synchronizat
 ## Tests and demo-day checks
 
 ```sh
-python -m unittest -v exhibition.tests.test_exhibition exhibition.tests.test_start exhibition.tests.test_settings exhibition.tests.test_vision exhibition.tests.test_buffered_remote exhibition.tests.test_home_archive test_app test_launch test_capture
+python -m unittest -v exhibition.tests.test_exhibition exhibition.tests.test_start exhibition.tests.test_settings exhibition.tests.test_vision exhibition.tests.test_buffered_remote exhibition.tests.test_home_archive exhibition.tests.test_pc_host test_app test_launch test_capture
 bash -n Start-AI-Telephone.command
 node --check exhibition/web/upload.js
 node --check exhibition/web/dashboard.js

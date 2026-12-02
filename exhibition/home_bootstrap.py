@@ -8,6 +8,8 @@ def main():
     code=subprocess.call([sys.executable,str(root/'launch.py'),'--mode','setup'],cwd=root)
     if code:return code
     from launch import choose_environment
-    return subprocess.call([str(choose_environment(check=True)),'-m','exhibition.home_worker',*sys.argv[1:]],cwd=root)
+    python=str(choose_environment(check=True))
+    subprocess.run([python,'-m','pip','install','-r',str(root/'exhibition/requirements-upload.txt')],check=True,cwd=root)
+    return subprocess.call([python,'-m','exhibition.pc_host',*sys.argv[1:]],cwd=root)
 
 if __name__=='__main__':raise SystemExit(main())

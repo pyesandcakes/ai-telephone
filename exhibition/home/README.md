@@ -1,92 +1,118 @@
-# Windows RTX 3060 home worker
+# PC-hosted exhibition, lightweight Mac display station
 
-Status: worker/client implementation and protocol tests are complete. No software has been installed on the actual home PC, no home tunnel or Access policy has been created, and no RTX 3060 performance claim has been measured. The supplied PC specification is Windows 10 Pro, Ryzen 5 9600X, 32 GB RAM and RTX 3060 12 GB. The worker reports actual CUDA GPU and VRAM at startup.
+The Windows PC now owns the public uploader, session queue, visitor lock, background generation, hidden image buffer, research logs and OneDrive archive. The Mac runs only a small local display/button client: no uploader server, cloudflared connector, Ollama, Torch, Pillow or inference setup is started in this mode.
 
-## Architecture
+This mode is implemented and tested with simulated models over loopback. The real Windows/CUDA installation, Cloudflare route migration, TU/e connectivity, HDMI hardware and physical button still need live setup/testing. No DNS, Access policies, Windows services or existing connectors have been changed by this implementation.
 
-Phone → existing public `telephone.brulab.eu` uploader → Mac work storage → private authenticated HTTPS inference worker on the home PC → full-resolution PNGs and captions cached on the Mac → button-controlled reveal. After each vision interpretation, the home PC independently writes the WebP/research archive into its selected local OneDrive folder; its OneDrive client uploads it over the home connection.
+## Target layout
 
-The Mac controls the sequence and sends generation/vision requests over normal HTTPS. The PC owns the research archive. The Mac retains only temporary playback PNGs and a small local metadata cache outside OneDrive; interaction logs are sent back to the PC. Both SD-Turbo and Qwen run on the Windows PC. OneDrive is never the real-time transport. The original model IDs, pinned SD-Turbo revision, seeds, steps, fixed vision instruction and pixel-only vision boundary are preserved. Remote CUDA pixels can differ from MPS results; research metadata records the actual worker environment. The original app's existing run files and replay behavior are untouched.
+| Address | Route on the Windows PC | Access |
+| --- | --- | --- |
+| `telephone.brulab.eu` | `http://127.0.0.1:8780` | Public upload interface only |
+| `telephone-control.brulab.eu` | `http://127.0.0.1:8781` | Cloudflare Access Service Auth plus the PC control key |
 
-WireGuard is not used for this path. This is a narrowly scoped HTTPS application, not a VPN tunnel. Confirm that TU/e permits the endpoint. If the university network blocks it, use an approved network or the existing local inference mode; this implementation does not bypass network restrictions. Neither 10-Gbit home internet nor the GPU model guarantees university-network latency or per-frame speed. Benchmark the complete sequence on the real hardware before demo day.
+Both routes can use **one tunnel connected from Windows**, such as the existing `artificeupload`. The Mac makes outgoing HTTPS requests to the protected control hostname. Do not run that same tunnel on both computers: replicas do not assign hostnames to different machines. The existing public NFC/QR URL stays unchanged.
 
-## 1. Prepare the Windows PC
+The former standalone worker API on port 8790 and per-image Mac orchestration are legacy compatibility paths. They are not started by the new PC launcher. The original AI Telephone application remains available separately and is unchanged.
 
-1. Extract the fresh Windows package, keeping its entire `AI-Telephone` folder together. Alternatively copy/checkout this feature branch's source. Do not copy the Mac virtual environment.
-2. Install Python 3.11 or 3.12 and Ollama if absent, using the original repository setup instructions. Keep the NVIDIA driver CUDA-compatible. Model setup can download several GB and needs free local disk space.
-3. Run `exhibition/home/Start-Home-Worker.cmd`. It uses the original setup workflow, selects the prepared environment and starts the home worker.
-4. On first start, select an existing local OneDrive archive folder on the Windows PC, for example `OneDrive - TU Eindhoven\AI-Telephone-Archive\Demo-Day`. Sign into the intended OneDrive account in its desktop app first. The folder choice is saved under `%LOCALAPPDATA%\AI-Telephone-Worker\preferences.json` and reused automatically. Keep active inference/result-cache files in the default AppData work folder outside OneDrive.
-5. Confirm the console reports a CUDA GPU and listens on `127.0.0.1:8790`. A CPU-only Torch environment is rejected instead of silently running slowly.
-6. The worker creates `%LOCALAPPDATA%\AI-Telephone-Worker\worker.key` and its result cache in that user-local folder. Keep the key private. The worker accepts only authenticated `/health`, `/generate` and `/describe`, never arbitrary file or shell access. Ollama stays on localhost.
+## 1. Prepare and start the Windows PC
 
-To change the remembered PC archive folder, stop the worker and run `exhibition\home\Start-Home-Worker.cmd --change-archive` from Command Prompt. `--archive "C:\absolute\OneDrive\folder"` supplies a folder explicitly; `--lossless` enables lossless WebP for that launch. Default archival quality remains 92 and uploaded archival longest edge 2048; neither changes the PNG input to vision.
+1. Extract the latest Windows package, keeping the complete `AI-Telephone` folder together. Do not copy the Mac virtual environment.
+2. Install Python 3.11 or 3.12 and Ollama if missing; keep the NVIDIA driver CUDA-compatible. First setup downloads missing dependencies and model weights.
+3. Run `exhibition\home\Start-Exhibition-PC.cmd`. The older `Start-Home-Worker.cmd` entry point also now starts the full host.
+4. On first start, choose an existing local OneDrive archive folder on Windows. The choice is remembered in `%LOCALAPPDATA%\AI-Telephone-Worker\preferences.json`. Keep the OneDrive desktop client signed into the intended account. Active inference files stay in AppData, outside OneDrive.
+5. Confirm CUDA identifies the RTX 3060. The supplied PC is a Ryzen 5 9600X, 32 GB RAM, RTX 3060 12 GB system; the host checks the real GPU/VRAM. No performance guarantee has yet been measured on it.
+6. The private control key is `%LOCALAPPDATA%\AI-Telephone-Worker\worker.key`. Keep it private; it is not the Cloudflare tunnel token. Existing worker keys are reused.
 
-For automatic start after signing into Windows, place a shortcut to `Start-Home-Worker.cmd` in the user's Startup folder (`Win+R`, `shell:startup`). Keep the PC powered, awake, connected and signed into the Windows account for the event. Startup-after-login is not an unattended boot/login service. No scheduled task or startup shortcut has been installed by this work.
+The host uses pinned SD-Turbo, Qwen2.5-VL and the existing feedback/seed logic. Image weights are cached in host RAM between CUDA calls, then moved off the GPU before vision; vision unloads after each description. This is a conservative 12-GB memory strategy. Benchmark actual first-frame, sequence and buffer-lead times before changing model residency.
 
-## 2. Configure a protected home endpoint
+To change the PC archive folder:
 
-Prepare a **separate home tunnel**, for example `artifice-home-engine`, connected from the Windows PC. Do not repoint the Mac's existing `artificeupload` tunnel or its visitor route.
+```bat
+exhibition\home\Start-Exhibition-PC.cmd --change-archive
+```
 
-Before publishing the worker hostname:
+`--archive "C:\absolute\OneDrive\folder"` supplies a folder explicitly; `--lossless` enables lossless archival for that launch. Defaults remain WebP quality 92 and a 2048-pixel uploaded archival longest edge. Full-resolution normalized PNGs are interpreted before archival/display compression.
 
-1. In Cloudflare Zero Trust, create a self-hosted Access application for a chosen hostname such as `telephone-engine.brulab.eu`.
-2. Create a dedicated service token for this Mac. Save its Client ID and Client Secret privately.
-3. Add a **Service Auth** policy that includes only that service token. Do not add an Everyone/Bypass policy. A browser-login policy alone will redirect the automated client and be rejected.
-4. In the new home tunnel, publish that hostname to `http://127.0.0.1:8790` on Windows. The dashboard route creates DNS; this must be authorized and done manually. Do not publish port 11434, the original app controller, or a LAN-wide worker listener.
-5. Connect/install the Windows cloudflared connector using the tunnel's dashboard instructions. If installed as a Windows service, the connector can run automatically. The application worker must still be running in the Windows user session.
+## 2. Move the single Cloudflare connector to Windows
 
-The app's worker key is an additional authentication layer. Only the Mac should possess the Access service credentials and worker key. Public upload visitors never receive them. The worker URL must use valid HTTPS; redirects and non-loopback plain HTTP are refused by the client.
+First finish/end any active turn. Stop the old Mac exhibition process and its `artificeupload` connector, including a separately installed Mac cloudflared service if one exists. The new Mac display launcher will not start cloudflared, but it does not stop independently running old connectors automatically. Preserve old Mac research archives/work files.
+
+In Cloudflare:
+
+1. Reuse the `artificeupload` tunnel, now connected only from the Windows PC. Its public `telephone.brulab.eu` route still points to `http://127.0.0.1:8780`, now on Windows.
+2. Create a self-hosted Access application for `telephone-control.brulab.eu` **before publishing that private route**.
+3. Create/reuse a dedicated Access service token for this Mac and apply a **Service Auth** policy including only that token. Keep its Client ID and Secret private. Do not use an Everyone/Bypass policy or a browser-login-only policy.
+4. Add the private hostname route on the same PC-side tunnel to `http://127.0.0.1:8781`. This creates/changes DNS and must be done manually with authorization. If a previous worker hostname was set up, retire or repoint it deliberately rather than leaving ambiguous routes.
+5. Install cloudflared on Windows using the tunnel dashboard instructions. Do not publish Ollama, the old port 8790, arbitrary PC files, or a LAN-wide administrative listener.
+
+To have the PC host start its own connector, run once from Command Prompt:
+
+```bat
+exhibition\home\Start-Exhibition-PC.cmd --configure-tunnel
+```
+
+Paste only the existing `artificeupload` tunnel token at the hidden prompt. It is saved in the PC's user-local `cloudflare.token` file, outside Git/OneDrive, then used automatically on later starts. Alternatively run a configured Windows cloudflared service and leave the application's connector-token file absent. Choose one owner to avoid unnecessary duplicate connectors. The host stops only a connector it started.
+
+For automatic start after signing into Windows, put a shortcut to `Start-Exhibition-PC.cmd` in `Win+R` → `shell:startup`. Leave the PC awake, connected and signed into that Windows account during the event. Startup-after-login is not an unattended boot/login service; no startup shortcut/service was installed by this work.
 
 Official references:
 
-- [Cloudflare dashboard tunnel setup](https://developers.cloudflare.com/tunnel/get-started/)
-- [Cloudflare Access service tokens and Service Auth](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
-- [Access policy actions](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/)
+- [Cloudflare tunnel routing](https://developers.cloudflare.com/tunnel/concepts/routing/)
+- [Tunnel replicas](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/tunnel-useful-terms/)
+- [Access service tokens and Service Auth](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
 
-## 3. Configure the Mac once
+## 3. Pair the Mac once
 
-Run from the repository:
+In the Mac repository:
 
 ```sh
-bash Start-AI-Telephone.command --configure-worker
+bash Start-AI-Telephone.command --configure-host
 ```
 
-Enter the worker HTTPS origin, worker key, Access Client ID and Access Client Secret. Credential input is hidden. These are stored in the private local launcher folder, not Git or OneDrive. Do not paste credentials into chat or put them in the URL.
+Enter:
 
-After configuration, option **3** uses the home worker and skips all local model setup and Ollama. In remote mode the dedicated exhibition pipeline is the AI Telephone experience; it opens the exhibition dashboard, not a second local-model experiment controller. Option **2** remains upload/queue only, and option **1** remains the original local application.
+- Private PC control origin: `https://telephone-control.brulab.eu`.
+- The PC's `worker.key` contents.
+- The Access service token Client ID and Client Secret.
 
-The PC remembers its archive folder, while the existing Mac upload tunnel still starts automatically. Once remote mode is configured, the Mac no longer asks for a OneDrive folder or writes research images to its OneDrive folder. No worker credentials were configured on this Mac yet, so option 3 currently retains its local fallback until this setup is done. To deliberately return to local mode later, remove only the `worker_config` preference from the local launcher settings while the app is stopped; do not delete research data.
+Input is hidden for credentials. The profile is saved privately on the Mac; no secret is placed in Git, OneDrive, URLs or browser JavaScript. HTTPS and certificate checks remain enabled; redirects are refused. `--configure-worker` is a compatibility alias that now creates this PC-host profile as well.
 
-## 4. Visitor flow
+Once paired, the existing three-option launcher behaves as follows:
 
-No photo approval step: accepting a valid upload reserves the turn immediately. Generation starts in the background in option 3. The first interpreted image is the uploaded original and appears on the display. Subsequent completed frames are cached, hidden, and archived continuously on the PC; there is no artificial inter-iteration hold.
+1. **AI Telephone only:** original standalone local application, for legacy experiments.
+2. **Exhibition uploader only:** opens the PC-hosted public upload page; no Mac service/models/tunnel start.
+3. **Both:** starts the lightweight local Mac display/button station connected to the PC.
 
-Open **Open exhibition display** from the private dashboard, move it to the big screen and focus it. **Space** requests one reveal; a keyboard-style physical button can later send the same key. Hardware wiring has not been installed or tested. Extra/held presses are ignored, and presses with no cached next image do not queue up. The display says it is preparing the next memory while the buffer is empty.
+Option 3 does not install or import image/model packages. It only needs the supported Python interpreter already used by the launcher. Before pairing, legacy local/remote-worker profiles retain their earlier behavior; pairing explicitly activates PC-host mode. The PC must already be running. Re-pair with the new private control origin if an older per-image worker profile was configured.
 
-The default six frames are the original plus five generated transformations. After the last reveal, the image stays for eight seconds, then the turn releases. The operator can end a turn sooner. New uploads are blocked by the backend throughout generation and playback, including old browser tabs. If a visitor leaves early, the operator uses End visitor turn; an inactivity timer is not implemented.
+## 4. Connect HDMI screens and the button
 
-On an inference/network error, already buffered frames remain available and originals remain retained. The session does not silently transfer to a different visitor. End visitor turn releases an errored session without deleting its diagnostic input. Retry refuses already committed frames; recover completed records instead. Restarting restores the active session and the last revealed image. If the remote worker is unavailable during restart, option 2 can still open the saved local display/cache without starting models; use End visitor turn manually after viewing it.
+In the Mac operator page, choose **Open image screen**, **Open text screen** or **Open combined display**. Move the windows to their HDMI screens and make them full-screen using normal macOS browser controls. All windows follow the same local playback position.
 
-## Performance, recovery and storage limits
+Focus one display window. Space reveals the next cached image; a future keyboard-style physical button can emit that same key. Held/repeated presses are debounced and an empty cache never accumulates presses. Physical button hardware is not wired or tested yet. End visitor turn and other operator controls remain on the laptop, separate from the public screens.
 
-The image-to-description-to-image chain is sequential. Generation cannot compute every iteration concurrently without changing the experiment. Cache-ahead hides latency when the visitor is slower than the producer; an empty buffer still requires waiting. Measure time to first generated frame, whole-sequence time and the minimum/typical buffer lead on the actual university connection.
+Photos are accepted automatically. The PC reserves one visitor, interprets the original and computes the sequence ahead without artificial inter-frame holds. The original appears first; generated frames stay hidden until presses. The default six frames are the original plus five transformations. New uploads stay blocked through generation/playback. After the last reveal is confirmed, the PC holds the final image for eight seconds and releases the turn. Use End visitor turn if someone leaves early; inactivity auto-release is not implemented.
 
-The worker keeps SD-Turbo weights in host RAM between calls, moves them to CUDA for generation, then returns them to CPU RAM before Qwen. Qwen uses the existing unload-after-description behavior. This avoids deliberately holding both models on a 12-GB GPU at once, at the cost of transfers; it is a conservative implementation, not a measured fastest configuration. More aggressive residency should be considered only after measuring VRAM and speed on the real PC.
+## 5. Cache, network loss and research records
 
-All responses carry a checksum; the Mac verifies it before using the bytes. Request IDs include the session, operation, settings/seed and content. Successful requests are cached on the home PC, so a dropped response can be requested again without repeating committed inference. Network and selected relay failures retry once with the same ID. Results are not automatically deleted from the home cache: after the event, verify the Mac/OneDrive archives before manually clearing an inactive worker's cache. Low home disk space refuses new work while retaining previous results.
+The PC creates small, metadata-free display WebPs only after vision processing, separately from canonical inference pixels and archival choices. The Mac downloads them directly through the protected control API, verifies their hashes and caches one active session locally. This reads the PC's local display copy, not OneDrive cloud sync. No normalized originals or generation/vision requests travel through the Mac in this mode.
 
-The relay client caps a request at 90 MiB to stay within a conservative HTTPS relay budget. It does not silently resize an oversized normalized photo; it reports the limit and retains the original locally. The public mobile upload limit remains 30 MiB compressed and 40 million decoded pixels. A JPEG below that upload size can expand above the relay limit when normalized to PNG. Very large scientific inputs may require a chunked transport extension; it is not implemented here.
+A press advances the Mac display immediately from its cache, then synchronizes the session ID and expected frame number to the PC. A dropped acknowledgement cannot advance twice. Button events are persisted locally before the reveal response and survive a Mac-client restart. If offline, cached frames remain playable; no new frames can arrive. The PC keeps the turn reserved until acknowledgements return or an operator explicitly ends it. Stale events cannot advance/end a different visitor. Locally retained stale events remain available for investigation.
 
-Research logs distinguish generation, archive and button-reveal times. The button never alters the generation prompt/seed. Images shown on the installation always come from the current reserved session, and unrevealed cached frames are not available through public routes.
+The Mac retains only display images, local UI state and a small press outbox under `~/Library/Application Support/AI-Telephone-DisplayCache`. Completed old session caches are removed after the PC confirms the session change. It starts no cloudflared, public upload server, OneDrive archive writes, Ollama or model setup. The only local HTTP listener is loopback-only for display/control browser windows; private home credentials stay in Python rather than the browser.
 
-## Validation still required at home
+The PC owns inference hashes, generation parameters, seeds, captions, timestamps, archive hashes and synchronized button events. Successful archive verification precedes source cleanup. PC work/display caches are removed only after a normal verified session end; interrupted/error work is retained. The original app's run/replay/hash semantics are untouched.
 
-Run the worker on the RTX 3060, verify actual CUDA/VRAM, configure Access/DNS, confirm the home connector is healthy, and test the saved worker from the Mac on the real TU/e network. Complete a whole six-frame session; confirm button pacing, network interruption recovery, a second phone being blocked, and final OneDrive cloud synchronization from the PC. Test the physical button after its hardware is chosen. No home-PC installation, live Access authentication, university-network test, real CUDA benchmark or physical-button test has been performed by this implementation.
+Keep the OneDrive archive available locally on the PC. If the same archive syncs to your Mac, make it online-only or exclude it there to avoid redundant downloads. Local verified writes are not proof that OneDrive finished uploading to the cloud.
 
-## PC-side archive and Mac cache
+## 6. Live tests still needed
 
-The worker compresses only after successful vision interpretation and verifies atomic writes before issuing an archival receipt. It writes the numbered WebP/JSON pairs, manifest, CSV, full-text exports and derived event ledger on the PC. Button-reveal/end-session logs return to that same archive over the authenticated HTTPS API. The Mac verifies PC archive hashes again before normal playback-cache cleanup. If offline playback ends while the PC is unreachable, the Mac retains its cache and queues interaction logs for later synchronization.
+1. Check public upload on mobile data and verify the private control hostname rejects unauthenticated access.
+2. Pair and launch the Mac on the actual TU/e network. This is ordinary authenticated HTTPS, not WireGuard/VPN, and must be permitted by that network. If blocked, use an approved connection; policy bypass is not implemented.
+3. Upload a test photo. Confirm GPU activity and archives on Windows, automatic intake, cached image/text display on the Mac and no Mac Ollama/cloudflared process started by this mode.
+4. Press through a whole turn; confirm another phone stays blocked, the screens stay synchronized and the next turn opens after the final hold.
+5. Disconnect the Mac network after frames are cached. Reveal cached frames, reconnect and check that each frame is acknowledged once and button logs arrive on the PC.
+6. Verify real OneDrive cloud copies and benchmark actual RTX 3060 sequence/buffer performance. Your home internet speed does not guarantee university latency or instant generation if the cache empties.
 
-Keep the archive available locally on the PC while the event runs. If that OneDrive folder is also synced to the Mac, make it online-only there (remove the earlier Always Keep on This Device setting) or exclude it from the Mac's chosen sync folders, so OneDrive does not download the full research archive at university. The application does not change either computer's OneDrive settings automatically. Local verified archive writes are not confirmation that OneDrive finished uploading to the cloud.
-
-This change moves archival ownership; it does not yet move the public upload server onto the PC. The single-tunnel/public-uploader-on-PC layout discussed in chat remains a separate architecture change. The supplied implementation continues to use the Mac uploader plus an authenticated home worker endpoint.
+The actual Windows/CUDA, Cloudflare migration, university network, HDMI and physical-button tests remain manual. The supplied package contains source and launchers, not model weights or credentials.

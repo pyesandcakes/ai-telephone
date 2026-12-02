@@ -106,6 +106,16 @@ def run(selection):
         return subprocess.call([sys.executable, str(BASE / 'launch.py')], cwd=BASE)
     from . import settings
     worker_config = settings.load().get('worker_config')
+    if worker_config:
+        import json
+        profile=json.loads(Path(worker_config).read_text())
+        if profile.get('mode')=='pc-host':
+            if selection=='2':
+                import webbrowser
+                webbrowser.open(profile.get('public_url','https://telephone.brulab.eu'))
+                print('Uploader is hosted on the PC. No Mac server or models were started.',flush=True)
+                return 0
+            return subprocess.call([sys.executable,'-m','exhibition.display_client','--config',worker_config],cwd=BASE)
     archive = str(Path.home() / 'Library/Application Support/AI-Telephone-DisplayMetadata') if worker_config else archive_folder()
     if not archive:
         print('Archive folder selection cancelled. Nothing was started.', flush=True)
@@ -159,5 +169,5 @@ if __name__ == '__main__':
         raise SystemExit(main())
     except KeyboardInterrupt:
         raise SystemExit(130)
-    except (OSError, RuntimeError) as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         raise SystemExit('Could not launch: ' + str(exc)) from None

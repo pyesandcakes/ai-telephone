@@ -1,5 +1,7 @@
 """Separate route allowlists and sockets: tunnel only port 8780, never 8781."""
 import ipaddress
+import hashlib
+import re
 import json
 import mimetypes
 import secrets
@@ -46,7 +48,7 @@ def handler_for(manager, private=False):
             if not isinstance(body, bytes):
                 body = json.dumps(body).encode()
             self.send_response(code)
-            for k, v in {'Content-Type': kind, 'Content-Length': str(len(body)), 'Cache-Control': 'no-store',
+            for k, v in {'Content-Type': kind, 'Content-Length': str(len(body)), 'X-Content-SHA256': hashlib.sha256(body).hexdigest(), 'Cache-Control': 'no-store',
                          'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
                          'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'"}.items():
                 self.send_header(k, v)
@@ -60,7 +62,7 @@ def handler_for(manager, private=False):
             static = {'/': 'dashboard.html' if private else 'upload.html', '/style.css': 'style.css',
                       '/client.js': 'dashboard.js' if private else 'upload.js'}
             if private:
-                static.update({'/display':'display.html','/display.js':'display.js'})
+                static.update({'/display':'display.html','/image':'display.html','/text':'display.html','/combined':'display.html','/display.js':'display.js'})
             if path in static:
                 p = WEB / static[path]
                 return self.send(200, p.read_bytes(), mimetypes.guess_type(p.name)[0] or 'text/plain')
@@ -71,6 +73,23 @@ def handler_for(manager, private=False):
                     return self.send(200, {'accepting': accepting, 'cloud_sync': 'not verified'})
             if private and not self.admin():
                 return self.send(401, {'error': 'Open the private control link on this Mac'})
+            if private and path == '/api/host-info':
+                return self.send(200,getattr(manager,'host_info',{'mode':'local'}))
+            if private and path == '/api/buffer':
+                with manager.lock:
+                    job=manager.jobs.get(manager.session_id) if manager.session_id else None
+                    frames=[]
+                    if job:
+                        for file in sorted((manager.config.work/job['id']).glob('*.display.json')):
+                            frames.append(json.loads(file.read_text()))
+                    return self.send(200,{'session':job['id'] if job else None,'revealed':job.get('revealed',0) if job else 0,'status':job['status'] if job else 'idle','frames':frames})
+            cache=re.fullmatch(r'/cache/([a-f0-9]{32})/([0-9]{6})\.webp',path)
+            if private and cache:
+                with manager.lock:
+                    if cache[1]!=manager.session_id:return self.send(404,{'error':'Inactive session'})
+                    file=manager.config.work/cache[1]/(cache[2]+'.display.webp')
+                    if file.is_file():return self.send(200,file.read_bytes(),'image/webp')
+                return self.send(404,{'error':'Frame not ready'})
             if private and path == '/api/dashboard':
                 with manager.lock:
                     import shutil
@@ -118,7 +137,7 @@ def handler_for(manager, private=False):
         def do_POST(self):
             path = urlparse(self.path).path
             if private:
-                if path != '/api/action' or not self.admin():
+                if path not in ('/api/action','/api/display-action') or not self.admin():
                     return self.send(403, {'error': 'Private controls'})
             elif path != '/upload':
                 return self.send(404, {'error': 'Not found'})
@@ -162,7 +181,22 @@ def handler_for(manager, private=False):
                     data = json.loads(raw)
                     if not isinstance(data, dict):
                         raise ValueError('Expected an object')
-                    result = manager.action(data.get('action'), data.get('id'), data.get('value'))
+                    if path=='/api/display-action':
+                        with manager.lock:
+                            try:
+                                if data.get('action')=='reveal':
+                                    result=manager.acknowledge_display(data)
+                                elif data.get('action')=='end':
+                                    jid=data.get('session')
+                                    if jid!=manager.session_id:
+                                        if jid in manager.jobs and manager.jobs[jid].get('session_closed'):result={'ended':True}
+                                        else:raise ValueError('Stale display session')
+                                    else:result=manager.end_session()
+                                else:raise ValueError('Unsupported display action')
+                            except ValueError as error:
+                                return self.send(409,{'error':str(error)})
+                    else:
+                        result = manager.action(data.get('action'), data.get('id'), data.get('value'))
                     return self.send(200, {'ok': True, **(result or {})})
                 jid = manager.submit(raw, self.headers.get('X-Consent'))
                 return self.send(201, {'receipt': jid, 'status': manager.jobs[jid]['status']})

@@ -67,13 +67,24 @@ class StartTests(unittest.TestCase):
         self.assertEqual(command[-1], start.BASE / 'exhibition/requirements-upload.txt')
 
     def test_remote_both_mode_never_sets_up_local_models(self):
-        with patch('exhibition.settings.load',return_value={'worker_config':'/test/worker.json'}), patch('exhibition.start.archive_folder',return_value='/test/archive'), patch('exhibition.start.uploader_python',return_value='/test/python'), patch('exhibition.start.subprocess.call') as setup, patch('exhibition.start.supervise',return_value=0) as supervise:
+        with patch('pathlib.Path.read_text',return_value='{"mode":"legacy-worker"}'), patch('exhibition.settings.load',return_value={'worker_config':'/test/worker.json'}), patch('exhibition.start.archive_folder',return_value='/test/archive'), patch('exhibition.start.uploader_python',return_value='/test/python'), patch('exhibition.start.subprocess.call') as setup, patch('exhibition.start.supervise',return_value=0) as supervise:
             self.assertEqual(start.run('3'),0)
         setup.assert_not_called()
         commands,env=supervise.call_args.args
         self.assertEqual(len(commands),1)
         self.assertIn('--worker-config',commands[0])
         self.assertNotIn('--upload-only',commands[0])
+
+    def test_pc_host_profile_starts_only_thin_client_no_archive_tunnel_or_models(self):
+        with patch('pathlib.Path.read_text',return_value='{"mode":"pc-host"}'), patch('exhibition.settings.load',return_value={'worker_config':'/test/host.json'}), patch('exhibition.start.archive_folder') as folder, patch('exhibition.settings.tunnel_arguments') as tunnel, patch('exhibition.start.uploader_python') as setup, patch('exhibition.start.subprocess.call',return_value=0) as call:
+            self.assertEqual(start.run('3'),0)
+        folder.assert_not_called();tunnel.assert_not_called();setup.assert_not_called()
+        self.assertIn('exhibition.display_client',call.call_args.args[0])
+
+    def test_pc_host_uploader_option_opens_site_without_mac_services(self):
+        with patch('pathlib.Path.read_text',return_value='{"mode":"pc-host"}'), patch('exhibition.settings.load',return_value={'worker_config':'/test/host.json'}), patch('webbrowser.open') as browser, patch('exhibition.start.subprocess.call') as call, patch('exhibition.settings.tunnel_arguments') as tunnel:
+            self.assertEqual(start.run('2'),0)
+        browser.assert_called_once_with('https://telephone.brulab.eu');call.assert_not_called();tunnel.assert_not_called()
 
     def test_second_app_failure_stops_first_app(self):
         first = Mock()

@@ -4,7 +4,7 @@ export PYTHONUTF8=1
 # Prefer a supported, installed interpreter; copied virtualenvs are checked later.
 for candidate in python3.12 python3.11 /opt/homebrew/bin/python3.12 /opt/homebrew/bin/python3.11 /usr/local/bin/python3.12 /usr/local/bin/python3.11 .venv-mac/bin/python python3; do
   if "$candidate" -c 'import sys; sys.exit(0 if sys.version_info[:2] in ((3,11),(3,12)) else 1)' >/dev/null 2>&1; then
-    if [ "${1:-}" = "--configure-worker" ]; then
+    if [ "${1:-}" = "--configure-worker" ] || [ "${1:-}" = "--configure-host" ]; then
       "$candidate" -m exhibition.remote
     elif [ "${1:-}" = "--configure-exhibition" ]; then
       "$candidate" -m exhibition.start --configure

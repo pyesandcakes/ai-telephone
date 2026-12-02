@@ -13,6 +13,7 @@ class Config:
     lossless: bool = False
     upload_edge: int = 2048
     min_free_bytes: int = 512 * 1024 * 1024
+    display_host: bool = False
     auto_accept: bool = False
     buffered: bool = False
     exclusive_session: bool = False

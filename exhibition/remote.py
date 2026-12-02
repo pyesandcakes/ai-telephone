@@ -11,6 +11,12 @@ from urllib.parse import urlparse
 from . import settings
 
 
+class RemoteHTTPError(ValueError):
+    def __init__(self,code,detail):
+        self.code=code
+        super().__init__(f'Worker HTTP {code}: {detail}')
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         raise ValueError('Worker redirected the request. Check the Cloudflare Access service-auth policy.')
@@ -60,7 +66,7 @@ class RemoteModels:
                 if error.code in (401,403):raise ValueError('Private worker authentication failed; check saved worker and Access credentials') from None
                 try:detail=json.loads(detail).get('error',detail)
                 except ValueError:pass
-                raise ValueError(f'Worker HTTP {error.code}: {str(detail)[:400]}') from None
+                raise RemoteHTTPError(error.code,str(detail)[:400]) from None
             except (urllib.error.URLError,TimeoutError,ConnectionError):
                 if attempt:raise RuntimeError('Home worker connection failed; buffered frames are retained') from None
                 time.sleep(.5)
@@ -105,8 +111,8 @@ class RemoteModels:
 
 
 def configure():
-    url=input('Private home worker HTTPS URL: ').strip().rstrip('/')
-    data={'url':url,'worker_token':getpass.getpass('Worker key (hidden): ').strip(),
+    url=input('Private home PC control HTTPS URL: ').strip().rstrip('/')
+    data={'mode':'pc-host','url':url,'worker_token':getpass.getpass('PC control key from worker.key (hidden): ').strip(),
           'access_id':getpass.getpass('Cloudflare Access client ID (hidden): ').strip(),
           'access_secret':getpass.getpass('Cloudflare Access client secret (hidden): ').strip()}
     if not all(data.values()):raise ValueError('All private worker fields are required')
@@ -117,7 +123,7 @@ def configure():
         raise ValueError('Use the private worker HTTPS origin only')
     settings.private_write(path,json.dumps(data).encode())
     settings.update(worker_config=str(path))
-    print('Private worker settings saved locally. Option 3 will use the home PC; option 2 still only uploads.')
+    print('Private worker settings saved locally. Option 3 will start the lightweight Mac display client. The uploader and AI now run on the PC.')
 
 if __name__=='__main__':
     try:configure()
