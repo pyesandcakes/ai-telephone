@@ -189,3 +189,11 @@ Keep the OneDrive archive available locally on the PC. If the same archive syncs
 6. Verify real OneDrive cloud copies and benchmark actual RTX 3060 sequence/buffer performance. Your home internet speed does not guarantee university latency or instant generation if the cache empties.
 
 The actual Windows/CUDA, Cloudflare migration, university network, HDMI and physical-button tests remain manual. The supplied package contains source and launchers, not model weights or credentials.
+
+### Private connection troubleshooting
+
+The updated client identifies itself as `AI-Telephone-Exhibition/1.0`, rather than the default Python library client. This avoids the documented Cloudflare error 1010 browser-signature rejection while retaining Access authentication. Restart an already running Mac client after this update.
+
+- **PC control key rejected:** Access reached the application, but its bearer key is wrong. Stop the Mac client, re-run `bash Start-AI-Telephone.command --configure-host`, paste the contents of the running PC host's `worker.key` (not the filename, invitation or Cloudflare token), then start option 3 again. Use the actual work/key location printed by the Windows host, normally `%LOCALAPPDATA%\AI-Telephone-Worker\worker.key`.
+- **Cloudflare Access rejected:** verify the service-token Client ID and Secret match the specific token authorized by the application's saved Service Auth policy.
+- **Hostname does not resolve:** confirm the private published route exists; a newly added hostname may remain negatively cached by the local resolver for a while.

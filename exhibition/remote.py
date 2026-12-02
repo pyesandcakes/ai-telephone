@@ -31,7 +31,8 @@ class RemoteModels:
         if parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path not in ('','/'):
             raise ValueError('Worker URL must be a plain origin without credentials or a path')
         self.url=data['url'].rstrip('/')
-        self.headers={'Authorization':'Bearer '+data['worker_token']}
+        self.headers={'Authorization':'Bearer '+data['worker_token'],
+                      'User-Agent':'AI-Telephone-Exhibition/1.0', 'Accept':'application/json'}
         if data.get('access_id') and data.get('access_secret'):
             self.headers.update({'CF-Access-Client-Id':data['access_id'],'CF-Access-Client-Secret':data['access_secret']})
         if parsed.scheme=='https' and not data.get('access_secret'):
@@ -63,7 +64,12 @@ class RemoteModels:
                 if error.code in (502,504,524) and attempt==0:
                     time.sleep(.5)
                     continue
-                if error.code in (401,403):raise ValueError('Private worker authentication failed; check saved worker and Access credentials') from None
+                if error.code in (401,403):
+                    if error.headers.get('X-Content-SHA256'):
+                        raise ValueError('PC control key rejected. Run --configure-host with the contents of the running PC host worker.key file.') from None
+                    if 'error code: 1010' in detail:
+                        raise ValueError('Cloudflare browser-integrity check blocked the client. Restart the updated AI Telephone client.') from None
+                    raise ValueError('Cloudflare Access rejected the service credentials. Check the Client ID, Client Secret and Service Auth policy.') from None
                 try:detail=json.loads(detail).get('error',detail)
                 except ValueError:pass
                 raise RemoteHTTPError(error.code,str(detail)[:400]) from None

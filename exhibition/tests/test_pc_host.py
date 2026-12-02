@@ -111,4 +111,15 @@ class PCHostTests(unittest.TestCase):
         self.cache.sync_once()
         self.assertEqual(self.cache.presentation()['frame']['iteration'],2)
 
+    def test_control_key_rejection_is_distinct_from_access_or_browser_rejection(self):
+        import io
+        self.assertEqual(self.cache.remote.headers['User-Agent'],'AI-Telephone-Exhibition/1.0')
+        self.cache.remote.headers['Authorization']='Bearer wrong-key'
+        with self.assertRaisesRegex(ValueError,'PC control key rejected'):
+            self.cache.remote.request('/api/host-info',timeout=2)
+        for message,expected in ((b'Forbidden','Cloudflare Access rejected'),(b'error code: 1010','browser-integrity')):
+            error=urllib.error.HTTPError(self.private,403,'Forbidden',{},io.BytesIO(message))
+            with patch.object(self.cache.remote.opener,'open',side_effect=error):
+                with self.assertRaisesRegex(ValueError,expected):self.cache.remote.request('/api/host-info',timeout=2)
+
 if __name__=='__main__':unittest.main()
