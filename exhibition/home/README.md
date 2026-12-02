@@ -153,9 +153,9 @@ Input is hidden for credentials. The profile is saved privately on the Mac; no s
 
 Once paired, the existing three-option launcher behaves as follows:
 
-1. **AI Telephone only:** original standalone local application, for legacy experiments.
-2. **Exhibition uploader only:** opens the PC-hosted public upload page; no Mac service/models/tunnel start.
-3. **Both:** starts the lightweight local Mac display/button station connected to the PC.
+1. **Standalone AI Telephone on this Mac:** original local application, for legacy experiments.
+2. **Open PC upload website:** opens the PC-hosted visitor page; no Mac service/models/tunnel start.
+3. **Exhibition screens and button — connect to PC:** starts only the lightweight local Mac display/button station. The paired menu explicitly states that AI, uploads, archival and the tunnel stay on the PC.
 
 Option 3 does not install or import image/model packages. It only needs the supported Python interpreter already used by the launcher. Before pairing, legacy local/remote-worker profiles retain their earlier behavior; pairing explicitly activates PC-host mode. The PC must already be running. Re-pair with the new private control origin if an older per-image worker profile was configured.
 

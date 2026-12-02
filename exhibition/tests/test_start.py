@@ -144,7 +144,8 @@ class StartTests(unittest.TestCase):
     def test_mac_entrypoint_shows_menu_and_exits_on_closed_input(self):
         result = subprocess.run(['bash', str(start.BASE / 'Start-AI-Telephone.command')], input='', text=True, capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
-        for label in ('AI Telephone only', 'Exhibition uploader only', 'Both'):
+        labels = ('Standalone AI Telephone on this Mac', 'Open PC upload website', 'Exhibition screens and button') if 'paired with home PC' in result.stdout else ('AI Telephone only', 'Exhibition uploader only', 'Both')
+        for label in labels:
             self.assertIn(label, result.stdout)
 
 

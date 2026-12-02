@@ -10,7 +10,18 @@ BASE = Path(__file__).resolve().parent.parent
 
 
 def choose():
-    print("\nAI Telephone\n\n  1. AI Telephone only\n  2. Exhibition uploader only\n  3. Both\n", flush=True)
+    from . import settings
+    import json
+    config = settings.load().get('worker_config')
+    paired = config and json.loads(Path(config).read_text()).get('mode') == 'pc-host'
+    if paired:
+        print("\nAI Telephone — paired with home PC\n"
+              "\n  1. Standalone AI Telephone on this Mac"
+              "\n  2. Open PC upload website"
+              "\n  3. Exhibition screens and button — connect to PC\n"
+              "\nOption 3 runs the Mac display client only. AI, uploads, archive and tunnel stay on the PC.\n", flush=True)
+    else:
+        print("\nAI Telephone — local mode\n\n  1. AI Telephone only\n  2. Exhibition uploader only\n  3. Both\n", flush=True)
     while True:
         try:
             selection = input('Choose 1, 2 or 3: ').strip()
