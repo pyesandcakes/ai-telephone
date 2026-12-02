@@ -37,13 +37,27 @@ class StartTests(unittest.TestCase):
 
     def test_uploader_and_both_preserve_archive_and_tunnel_settings(self):
         for selection, count in [('2', 1), ('3', 2)]:
-            with patch.dict(os.environ, {'EXHIBITION_TUNNEL_CONFIG':'/test/tunnel.yml'}, clear=True), patch('exhibition.start.archive_folder', return_value='/test/archive'), patch('exhibition.start.subprocess.call', return_value=0), patch('launch.choose_environment', return_value=Path('/test/python')), patch('exhibition.start.supervise', return_value=0) as supervise:
+            with patch.dict(os.environ, {'EXHIBITION_TUNNEL_CONFIG':'/test/tunnel.yml'}, clear=True), patch('exhibition.start.archive_folder', return_value='/test/archive'), patch('exhibition.start.subprocess.call', return_value=0), patch('exhibition.start.uploader_python', return_value='/test/python'), patch('launch.choose_environment', return_value=Path('/test/python')), patch('exhibition.start.supervise', return_value=0) as supervise:
                 self.assertEqual(start.run(selection), 0)
             commands, env = supervise.call_args.args
             self.assertEqual(len(commands), count)
             self.assertEqual(env['EXHIBITION_ARCHIVE'], '/test/archive')
             self.assertIn('/test/tunnel.yml', commands[-1])
             self.assertEqual('EXHIBITION_INFERENCE_LOCK' in env, selection == '3')
+            self.assertEqual('--upload-only' in commands[-1], selection == '2')
+
+    def test_uploader_option_skips_all_model_setup(self):
+        with patch('exhibition.start.archive_folder', return_value='/test/archive'), patch('exhibition.start.uploader_python', return_value='/test/python'), patch('exhibition.start.subprocess.call') as setup, patch('exhibition.start.supervise', return_value=0) as supervise:
+            self.assertEqual(start.run('2'), 0)
+        setup.assert_not_called()
+        self.assertIn('--upload-only', supervise.call_args.args[0][0])
+
+    def test_uploader_environment_installs_only_image_dependencies_when_needed(self):
+        with patch('launch.choose_environment',return_value=Path('/test/python')), patch('exhibition.start.subprocess.run',return_value=Mock(returncode=1)), patch('launch.run') as install:
+            self.assertEqual(start.uploader_python(),'/test/python')
+        command=install.call_args.args[0]
+        self.assertEqual(command[:4],['/test/python','-m','pip','install'])
+        self.assertEqual(command[-1], start.BASE / 'exhibition/requirements-upload.txt')
 
     def test_second_app_failure_stops_first_app(self):
         first = Mock()

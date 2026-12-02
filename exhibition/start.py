@@ -72,6 +72,23 @@ def supervise(commands, env):
     return result
 
 
+def uploader_python():
+    """Use a ready interpreter, installing only the uploader's image dependencies."""
+    from launch import choose_environment, environment_python, run as setup_run
+    try:
+        python = choose_environment(check=True)
+    except RuntimeError:
+        folder = BASE / '.runtime' / 'exhibition-uploader'
+        python = environment_python(folder)
+        if not python.is_file():
+            setup_run([sys.executable, '-m', 'venv', folder])
+    ready = subprocess.run([str(python), '-c', 'from PIL import Image; import pillow_heif'],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if ready.returncode:
+        setup_run([str(python), '-m', 'pip', 'install', '-r', BASE / 'exhibition/requirements-upload.txt'])
+    return str(python)
+
+
 def run(selection):
     if selection == '1':
         return subprocess.call([sys.executable, str(BASE / 'launch.py')], cwd=BASE)
@@ -79,14 +96,19 @@ def run(selection):
     if not archive:
         print('Archive folder selection cancelled. Nothing was started.', flush=True)
         return 0
-    # Reuse the existing bootstrap: install only missing packages/models, then use its environment.
-    result = subprocess.call([sys.executable, str(BASE / 'launch.py'), '--mode', 'setup'], cwd=BASE)
-    if result:
-        return result
-    from launch import choose_environment
-    python = str(choose_environment(check=True))
+    if selection == '2':
+        python = uploader_python()
+    else:
+        # Only AI modes prepare model dependencies and start Ollama.
+        result = subprocess.call([sys.executable, str(BASE / 'launch.py'), '--mode', 'setup'], cwd=BASE)
+        if result:
+            return result
+        from launch import choose_environment
+        python = str(choose_environment(check=True))
     env = {**os.environ, 'EXHIBITION_ARCHIVE': archive}
     exhibition = [python, '-m', 'exhibition.launch']
+    if selection == '2':
+        exhibition.append('--upload-only')
     if os.environ.get('EXHIBITION_TUNNEL_CONFIG'):
         exhibition += ['--tunnel-config', os.environ['EXHIBITION_TUNNEL_CONFIG']]
     commands = [exhibition]

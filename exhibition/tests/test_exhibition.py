@@ -39,6 +39,44 @@ class ExhibitionTests(unittest.TestCase):
     def submit(self,raw=None): return self.manager.submit(raw or photo(),'physical-pre-entry')
     def run_job(self,raw=None):
         jid=self.submit(raw);self.manager.action('approve',jid);self.manager.tick();return jid
+    def test_upload_only_never_constructs_models_or_processes_approved_queue(self):
+        with patch('exhibition.queue_manager.Bridge') as bridge:
+            manager=Manager(self.config,processing_enabled=False)
+        bridge.assert_not_called()
+        jid=manager.submit(photo(),'physical-pre-entry')
+        manager.action('approve',jid)
+        manager.tick()
+        self.assertEqual(manager.jobs[jid]['status'],'queued')
+        self.assertIsNone(manager.frame)
+        restarted=Manager(self.config,self.adapter)
+        restarted.tick()
+        self.assertEqual(restarted.jobs[jid]['status'],'completed')
+
+    def test_upload_only_entrypoint_does_not_start_or_check_ollama(self):
+        from exhibition.launch import main
+        args=['launch','--upload-only','--archive',str(self.config.archive),'--work',str(self.config.work)]
+        with patch('sys.argv',args), patch('exhibition.launch.model_service') as models, patch('exhibition.launch.serve') as serve:
+            main()
+        models.assert_not_called()
+        self.assertTrue(serve.call_args.args[1].upload_only)
+
+    def test_retry_failed_first_frame_preserves_input_and_identity(self):
+        self.adapter.fail=True
+        jid=self.run_job()
+        raw=(self.config.work/jid/'input.png').read_bytes()
+        self.adapter.fail=False
+        self.manager.action('retry',jid)
+        self.assertEqual((self.config.work/jid/'input.png').read_bytes(),raw)
+        self.manager.tick()
+        self.assertEqual(self.manager.jobs[jid]['status'],'completed')
+        self.assertEqual(len(self.manager.jobs),1)
+
+    def test_retry_refuses_completed_frames(self):
+        with patch('exhibition.bridge.archive_frame',side_effect=OSError('archive offline')):
+            jid=self.run_job()
+        with self.assertRaisesRegex(ValueError,'completed frames'):
+            self.manager.action('retry',jid)
+
     def test_requires_consent_and_real_image(self):
         with self.assertRaises(ValueError): self.manager.submit(photo(),'no')
         with self.assertRaises(ValueError): self.manager.submit(b'bad','physical-pre-entry')

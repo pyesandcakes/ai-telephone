@@ -4,6 +4,7 @@ import os
 from contextlib import contextmanager
 from pathlib import Path
 from models import LocalModels
+from .vision import ExhibitionModels
 
 
 @contextmanager
@@ -28,5 +29,9 @@ class CoordinatedModels(LocalModels):
             return super().describe(*args, **kwargs)
 
 
+class CoordinatedExhibitionModels(CoordinatedModels, ExhibitionModels):
+    pass
+
+
 def local_models():
-    return CoordinatedModels() if os.environ.get('EXHIBITION_INFERENCE_LOCK') else LocalModels()
+    return CoordinatedExhibitionModels() if os.environ.get('EXHIBITION_INFERENCE_LOCK') else ExhibitionModels()

@@ -43,7 +43,8 @@ class Bridge:
             caption = self.adapter.describe(raw, settings, seed)
             record = {'iteration': iteration, 'time': now(), 'seed': seed,
                       'source': 'upload' if iteration == 1 else 'generated',
-                      'input': prompt, 'caption': caption, 'seconds': round(time.monotonic()-started, 3)}
+                      'input': prompt, 'caption': caption,
+                      'vision_options': getattr(self.adapter, 'last_vision_options', None), 'seconds': round(time.monotonic()-started, 3)}
             # Durable recovery source before attempting the configurable archive drive.
             from .archive import atomic
             atomic(work / f'{iteration:06d}.png', raw)

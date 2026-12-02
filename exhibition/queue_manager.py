@@ -13,8 +13,9 @@ CONSENT = 'v2: Physical consent collected before exhibition entry; recorded exte
 ACTIVE = {'pending', 'queued', 'processing', 'interrupted', 'error'}
 
 class Manager:
-    def __init__(self, config, adapter=None):
+    def __init__(self, config, adapter=None, processing_enabled=True):
         self.config = config
+        self.processing_enabled = processing_enabled
         config.work.mkdir(parents=True, exist_ok=True)
         config.archive.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
@@ -25,7 +26,7 @@ class Manager:
         self.jobs = {}
         self.frame = None
         self.runtime_error = None
-        self.bridge = Bridge(config, adapter)
+        self.bridge = Bridge(config, adapter) if processing_enabled else None
         for p in config.work.glob('*/job.json'):
             job = json.loads(p.read_text())
             if job['status'] == 'processing':
@@ -97,6 +98,14 @@ class Manager:
                 job.update(status='rejected', moderated=now())
                 self.save(job)
                 (self.config.work / jid / 'input.png').unlink(missing_ok=True)
+            elif action == 'retry' and job['status'] in ('error', 'interrupted'):
+                folder = self.config.work / jid
+                if list(folder.glob('[0-9]'*6 + '.json')) or list((self.config.archive / jid).glob('[0-9]'*6 + '.json')):
+                    raise ValueError('This run has completed frames; use recovery to avoid repeating inference')
+                if not (folder / 'input.png').is_file():
+                    raise ValueError('Original input is unavailable')
+                job.update(status='queued', retry_requested=now())
+                job.pop('error', None)
             elif action == 'recover' and job['status'] in ('error', 'interrupted'):
                 # Never repeat inference automatically. Recover completed frames only.
                 folder = self.config.work / jid
@@ -141,6 +150,8 @@ class Manager:
             self.frame = (raw, record)
 
     def tick(self):
+        if not self.processing_enabled:
+            return
         with self.lock:
             job = next((j for j in self.jobs.values() if j['status'] == 'queued'), None)
             if not job or self.paused:

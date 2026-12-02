@@ -56,6 +56,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive', type=Path, default=os.environ.get('EXHIBITION_ARCHIVE'))
     parser.add_argument('--work', type=Path, default=Path.home() / 'Library/Application Support/AI-Telephone-Exhibition')
+    parser.add_argument('--upload-only', action='store_true', help='Receive and moderate uploads without starting models or inference')
     parser.add_argument('--lossless', action='store_true')
     parser.add_argument('--iterations', type=int, default=6)
     parser.add_argument('--quality', type=int, default=92)
@@ -70,25 +71,31 @@ def main():
     config = Config(args.work, args.archive, iterations=args.iterations, quality=args.quality,
                     lossless=args.lossless, upload_edge=args.upload_edge, queue_limit=args.queue_limit)
     config.work.mkdir(parents=True, exist_ok=True)
-    lock = (config.work / 'runtime.lock').open('w')
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        parser.error('An exhibition already uses this work folder')
-    try:
-        from pillow_heif import register_heif_opener
-        register_heif_opener()
-    except ImportError:
-        print('HEIC decoder unavailable. Visitors can use JPEG, PNG or WebP.', flush=True)
-    with model_service(config, args.check):
-        if args.check:
-            print('Exhibition configuration and local models are ready.')
+    with (config.work / 'runtime.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            parser.error('An exhibition already uses this work folder')
+        try:
+            from pillow_heif import register_heif_opener
+            register_heif_opener()
+        except ImportError:
+            print('HEIC decoder unavailable. Visitors can use JPEG, PNG or WebP.', flush=True)
+        if args.upload_only:
+            if args.check:
+                print('Uploader configuration is ready; AI processing is off.')
+            else:
+                serve(config, args)
             return
-        serve(config, args)
+        with model_service(config, args.check):
+            if args.check:
+                print('Exhibition configuration and local models are ready.')
+                return
+            serve(config, args)
 
 
 def serve(config, args):
-    manager = Manager(config)
+    manager = Manager(config, processing_enabled=not args.upload_only)
     public = BoundedServer(('127.0.0.1', 8780), handler_for(manager))
     try:
         private = BoundedServer(('127.0.0.1', 8781), handler_for(manager, True))
@@ -96,12 +103,15 @@ def serve(config, args):
         public.server_close()
         raise
     tunnel = None
-    worker = threading.Thread(target=manager.worker, daemon=True)
+    worker = None if args.upload_only else threading.Thread(target=manager.worker, daemon=True)
     threads = [threading.Thread(target=s.serve_forever, daemon=True) for s in (public, private)]
     try:
         for thread in threads:
             thread.start()
-        worker.start()
+        if worker:
+            worker.start()
+        else:
+            print('UPLOAD ONLY — no Ollama or AI inference. Approved photos wait for option 3.', flush=True)
         if args.tunnel_config:
             # Explicit opt-in; never logs in, creates a tunnel, or changes DNS.
             tunnel = subprocess.Popen(['cloudflared', 'tunnel', '--config', str(args.tunnel_config.resolve()), 'run'])
@@ -130,8 +140,9 @@ def serve(config, args):
         for server in (public, private):
             server.shutdown()
             server.server_close()
-        print('Waiting for in-flight local inference to finish safely…', flush=True)
-        worker.join(timeout=1220)
+        if worker:
+            print('Waiting for in-flight local inference to finish safely…', flush=True)
+            worker.join(timeout=1220)
 
 
 if __name__ == '__main__':

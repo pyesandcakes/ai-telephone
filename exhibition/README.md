@@ -1,6 +1,6 @@
 # AI Telephone Exhibition Mode
 
-An isolated runtime using the original `LocalModels`, vision instruction, pinned image revision and seed progression. No changes to the original app, controller, replay, model adapters or run files. Start the original app with its original launcher as before.
+An isolated uploader and optional inference runtime using the original vision instruction, pinned image revision and seed progression. Exhibition vision increases its context window only after an explicit context-overflow rejection, without resizing or re-encoding inference pixels; the actual vision options are recorded per frame. No changes to the original app, controller, replay, model adapters or run files. Start the original app with its original launcher as before.
 
 ## Start on Mac
 
@@ -21,19 +21,19 @@ Use `.runtime/darwin-x86_64/bin/python` on Intel, or `.venv-mac/bin/python` for 
 Double-click the existing `Start-AI-Telephone.command`. It offers:
 
 1. **AI Telephone only** — the original application.
-2. **Exhibition uploader only** — the exhibition upload gateway, moderation dashboard and local exhibition inference pipeline.
-3. **Both** — original AI Telephone controls plus the exhibition uploader/dashboard.
+2. **Exhibition uploader only** — upload gateway and moderation queue only. No Ollama startup, model setup, model downloads or AI inference. Approved photos wait for option 3.
+3. **Both** — original AI Telephone controls plus the exhibition uploader/dashboard and exhibition AI processing.
 
-Options 2 and 3 ask for the OneDrive archive folder (or use `EXHIBITION_ARCHIVE`), reuse the existing setup to prepare any missing dependencies/models, then launch the chosen apps. Option 3 serializes model calls across both apps so they cannot perform inference simultaneously; each keeps its own feedback loop and storage. Press Ctrl+C in the launcher terminal to stop both safely. If either app exits, the other is stopped too. The uploader's visitor interface remains only the circles and Choose Photo button.
+Options 2 and 3 ask for the OneDrive archive folder (or use `EXHIBITION_ARCHIVE`). Option 2 reuses an existing Python environment or prepares a small uploader environment with Pillow and HEIC decoding only. Option 3 uses the existing AI setup to prepare any missing model dependencies/weights, then starts the chosen apps. Option 3 serializes model calls across both apps so they cannot perform inference simultaneously; each keeps its own feedback loop and storage. Press Ctrl+C in the launcher terminal to stop both safely. If either app exits, the other is stopped too. The uploader's visitor interface remains only the circles and Choose Photo button.
 
 Set `EXHIBITION_TUNNEL_CONFIG` to your already configured tunnel YAML file to start that tunnel with options 2 or 3. No login, tunnel creation or DNS changes happen automatically. Explicit command-line arguments to `Start-AI-Telephone.command` still go to the original launcher, preserving the existing demo/testing shortcuts.
 
-Choose an existing local OneDrive archive folder when prompted. Keep work storage outside OneDrive; default: `~/Library/Application Support/AI-Telephone-Exhibition`. The menu uses the original setup workflow, which can download missing dependencies/models and starts Ollama if needed. The direct `python -m exhibition.launch` command starts a loopback Ollama service if needed, stops only the service it started, and requires models to be prepared already. Already running Ollama is left running.
+Choose an existing local OneDrive archive folder when prompted. Keep work storage outside OneDrive; default: `~/Library/Application Support/AI-Telephone-Exhibition`. Only the AI options use the original model setup workflow, which can download missing dependencies/models and starts Ollama if needed. The direct `python -m exhibition.launch` command starts a loopback Ollama service if needed, stops only the service it started, and requires models to be prepared already. Already running Ollama is left running.
 
 For repeatable configuration, export `EXHIBITION_ARCHIVE` or launch explicitly with the prepared environment:
 
 ```sh
-python -m exhibition.launch --archive "/absolute/path/to/OneDrive/AI-Telephone-Archive/Demo-Day"
+python -m exhibition.launch --upload-only --archive "/absolute/path/to/OneDrive/AI-Telephone-Archive/Demo-Day"
 python -m exhibition.launch --archive "/absolute/path/to/archive" --check
 python -m exhibition.launch --archive "/absolute/path/to/archive" --lossless
 ```
@@ -48,9 +48,9 @@ Program NFC tags with `https://telephone.brulab.eu`. The QR fallback must encode
 python -m exhibition.signage --output /absolute/path/to/telephone-qr.png
 ```
 
-The upload page shows only animated circles and the Choose Photo button, with a native photo picker, preview and real transfer progress. Status messages remain available to screen readers. Physical consent is collected by the organizer before exhibition entry; the upload records that external workflow, not an online agreement or a verified signature. The physical signature and its timestamp remain in the organizer’s external records. No account or app. Photos always await operator approval before inference or display. JPEG, PNG and WebP work with Pillow; HEIC/HEIF require pillow-heif. Without the decoder, visitors receive a conversion suggestion. No client-side downscaling or lossy re-encoding is applied. Limits: 30 MiB, 40 million decoded pixels, 12 outstanding submissions. Large unsupported files get an explicit error rather than silent quality degradation.
+The upload page shows only animated circles and the Choose Photo button, with a native photo picker, preview and real transfer progress. Status messages remain available to screen readers. Physical consent is collected by the organizer before exhibition entry; the upload records that external workflow, not an online agreement or a verified signature. The physical signature and its timestamp remain in the organizer’s external records. No account or app. Photos always await operator approval before inference or display. In upload-only mode, approval queues a photo but never starts inference; switch to option 3 to process the saved queue. Uploaded pixels stay in the local work folder until interpretation, so upload-only does not yet create compressed research frames in OneDrive. JPEG, PNG and WebP work with Pillow; HEIC/HEIF require pillow-heif. Without the decoder, visitors receive a conversion suggestion. No client-side downscaling or lossy re-encoding is applied. Limits: 30 MiB, 40 million decoded pixels, 12 outstanding submissions. Large unsupported files get an explicit error rather than silent quality degradation.
 
-Open the printed private link on the Mac at port 8781. Preview photos privately, approve/reject, pause submissions and queue processing, change the next approvals' iteration count, stop the active turn, reject waiting photos, reset the current display, recover interrupted archives and clean stopped runs. Default: 6 total interpreted frames, including the uploaded photo. Stopping waits for the current model call; a completed interpretation can still be archived and published. No model call is forcibly killed.
+Open the printed private link on the Mac at port 8781. Preview photos privately, approve/reject, pause submissions and queue processing, change the next approvals' iteration count, stop the active turn, reject waiting photos, reset the current display, retry failed runs with no completed frames, recover interrupted archives and clean stopped runs. Retry retains the submission ID and original pixels, and is refused when frames have already been committed to avoid repeating research output. Default: 6 total interpreted frames, including the uploaded photo. Stopping waits for the current model call; a completed interpretation can still be archived and published. No model call is forcibly killed.
 
 The dashboard shows the live image and interpretation and can serve as the installation display on the host's external monitor. It is intentionally loopback-only; this module does not add unauthenticated LAN display access.
 
@@ -100,7 +100,7 @@ The archive contains:
 
 - Per anonymous run: `manifest.json`, numbered WebP and JSON pairs; recovery metadata if interrupted.
 - Rebuildable `master_dataset.csv`, `interpretations.jsonl`, `prompts.txt`, `events.jsonl` and `session.json`, refreshed after each frame.
-- Full prompts/captions, timestamps, consent workflow wording/version/source (physical signature time is recorded externally), operator moderation time, settings, seeds, model revision, local package/Ollama/model versions, durations, source/compressed sizes and separate inference/archive SHA-256 hashes.
+- Full prompts/captions, actual per-frame vision options (including context length), timestamps, consent workflow wording/version/source (physical signature time is recorded externally), operator moderation time, settings, seeds, model revision, local package/Ollama/model versions, durations, source/compressed sizes and separate inference/archive SHA-256 hashes.
 
 CSV text cells beginning with formula characters are escaped; JSON retains exact text. Events are a derived frame archival ledger, not proof of cloud synchronization. No participant identity is collected. Rejected photos are deleted locally and never sent to vision; their local consent/status record remains.
 
@@ -113,10 +113,12 @@ OneDrive's desktop client handles cloud synchronization. A verified local write 
 ## Tests and demo-day checks
 
 ```sh
-python -m unittest -v exhibition.tests.test_exhibition exhibition.tests.test_start test_app test_launch test_capture
+python -m unittest -v exhibition.tests.test_exhibition exhibition.tests.test_start exhibition.tests.test_vision test_app test_launch test_capture
 bash -n Start-AI-Telephone.command
 node --check exhibition/web/upload.js
 node --check exhibition/web/dashboard.js
 ```
 
 See `VALIDATION.md` here for actual execution results and remaining live checks. Before demo day, test iPhone/Android NFC and QR, HEIC, actual public upload on mobile data, moderation on the external display, disk pressure, disconnect/reconnect, OneDrive cloud sync and recovery after forced quit. Use test photos with no personal information.
+
+Large-photo troubleshooting: exhibition vision begins with the original 2048-token context. If Ollama explicitly reports that the photo requires more, it retries once at the smallest power-of-two context covering the reported input plus output budget, capped at 32768 tokens. It does not reduce photo dimensions. Other failures are reported with the model error rather than repeatedly retried. The standalone original application retains its existing vision settings.

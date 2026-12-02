@@ -79,7 +79,7 @@ def handler_for(manager, private=False):
                     except (OSError, ValueError):
                         records, archive_bytes, archive_status = [], 0, 'unavailable or invalid metadata'
                     return self.send(200, {'jobs': list(manager.jobs.values()), 'paused': manager.paused,
-                                          'iterations': manager.config.iterations,
+                                          'iterations': manager.config.iterations, 'processing_enabled': manager.processing_enabled,
                                           'submissions': len(manager.jobs), 'generated_images': sum(r['source'] == 'generated' for r in records),
                                           'archive_bytes': archive_bytes, 'archive_status': archive_status, 'runtime_error': manager.runtime_error, 'gateway': 'listening on 127.0.0.1:8780', 'archived_frames': len(records),
                                           'current_iteration': manager.frame[1]['iteration'] if manager.frame else 0,

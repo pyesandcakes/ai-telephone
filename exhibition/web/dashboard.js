@@ -9,13 +9,13 @@ $('clear').onclick=()=>action('clear');$('pause').onclick=()=>action('pause',nul
 async function privateImage(url,img){const r=await fetch(url,{headers});if(!r.ok)return;const u=URL.createObjectURL(await r.blob());img.onload=()=>URL.revokeObjectURL(u);img.src=u;img.hidden=false;}
 async function refresh(){
  const r=await fetch('/api/dashboard',{headers});if(!r.ok)throw Error('Open the authenticated link printed by the launcher.');const d=await r.json();
- $('health').textContent=`${d.paused?'Paused':'Accepting submissions'} · ${d.submissions} submissions · ${d.generated_images} generated images · Frame ${d.current_iteration} · ${(d.archive_bytes/1024**2).toFixed(1)} MB archived · ${(d.free_bytes/1024**3).toFixed(1)} GB free · Archive: ${d.archive} (${d.archive_status}) · Upload gateway: ${d.gateway} · OneDrive cloud sync: ${d.cloud_sync}`;
+ $('health').textContent=`${d.processing_enabled?'AI processing enabled':'Upload only — AI processing off; queued photos wait for option 3'} · ${d.paused?'Paused':'Accepting submissions'} · ${d.submissions} submissions · ${d.generated_images} generated images · Frame ${d.current_iteration} · ${(d.archive_bytes/1024**2).toFixed(1)} MB archived · ${(d.free_bytes/1024**3).toFixed(1)} GB free · Archive: ${d.archive} (${d.archive_status}) · Upload gateway: ${d.gateway} · OneDrive cloud sync: ${d.cloud_sync}`;
  if(d.runtime_error) $('notice').textContent=d.runtime_error;
  $('jobs').replaceChildren();
  for(const job of d.jobs.slice().reverse()){
   const box=document.createElement('section');box.className='job';const text=document.createElement('p');text.textContent=`${job.id.slice(0,8)} · ${job.status} · ${job.submitted}${job.error?' · '+job.error:''}`;box.append(text);
   if(['pending','queued'].includes(job.status)){const image=document.createElement('img');image.alt='Private moderation preview';box.append(image);privateImage('/preview/'+job.id,image);}
-  const actions=job.status==='pending'?['approve','reject']:job.status==='queued'?['reject']:['error','interrupted'].includes(job.status)?['recover']:['completed','stopped','recovered'].includes(job.status)&&!job.cleaned?['cleanup']:[];
+  const actions=job.status==='pending'?['approve','reject']:job.status==='queued'?['reject']:['error','interrupted'].includes(job.status)?['retry','recover']:['completed','stopped','recovered'].includes(job.status)&&!job.cleaned?['cleanup']:[];
   for(const name of actions){const b=document.createElement('button');b.textContent=name;b.onclick=()=>action(name,job.id);box.append(b);}
   $('jobs').append(box);
  }
