@@ -110,7 +110,9 @@ def run(selection):
         return 0
     from .settings import tunnel_arguments
     tunnel = tunnel_arguments()
-    if selection == '2':
+    from .settings import load
+    worker_config = load().get('worker_config') if selection == '3' else None
+    if selection == '2' or worker_config:
         python = uploader_python()
     else:
         # Only AI modes prepare model dependencies and start Ollama.
@@ -123,9 +125,11 @@ def run(selection):
     exhibition = [python, '-m', 'exhibition.launch']
     if selection == '2':
         exhibition.append('--upload-only')
+    if worker_config:
+        exhibition += ['--worker-config', worker_config]
     exhibition += tunnel
     commands = [exhibition]
-    if selection == '3':
+    if selection == '3' and not worker_config:
         lock = Path.home() / 'Library/Application Support/AI-Telephone-Exhibition/inference.lock'
         env['EXHIBITION_INFERENCE_LOCK'] = str(lock)
         commands.insert(0, [python, '-m', 'exhibition.start', '--original-child'])

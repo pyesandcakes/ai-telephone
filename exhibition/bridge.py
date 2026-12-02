@@ -17,10 +17,16 @@ class Bridge:
         work = self.config.work / job['id']
         archive = self.config.archive / job['id']
         settings = {**DEFAULTS, 'limit': job['iterations']}
+        if self.config.buffered:
+            settings['interval'] = 0
         manifest = {**job, 'settings': settings, 'vision_instruction': VISION_INSTRUCTION,
                     'provenance': 'Local model inference', 'format': 'exhibition-archive-v1',
                     'replay_compatible': False, 'cloud_sync': 'not verified'}
-        if isinstance(self.adapter, LocalModels):
+        if hasattr(self.adapter, 'remote_metadata'):
+            self.adapter.job_id = job['id']
+            manifest['environment'] = self.adapter.remote_metadata()
+            manifest['provenance'] = 'Private remote home-worker inference'
+        elif isinstance(self.adapter, LocalModels):
             from prepare import environment
             manifest['environment'] = environment()
         else:
@@ -44,6 +50,7 @@ class Bridge:
             record = {'iteration': iteration, 'time': now(), 'seed': seed,
                       'source': 'upload' if iteration == 1 else 'generated',
                       'input': prompt, 'caption': caption,
+                      'inference_sha256': __import__('hashlib').sha256(raw).hexdigest(),
                       'vision_options': getattr(self.adapter, 'last_vision_options', None), 'seconds': round(time.monotonic()-started, 3)}
             # Durable recovery source before attempting the configurable archive drive.
             from .archive import atomic

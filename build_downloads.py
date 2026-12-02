@@ -18,11 +18,10 @@ def build(target, output):
     files = [BASE / name for name in COMMON_FILES]
     for folder in ("web", "demo"):
         files.extend(sorted(p for p in (BASE / folder).rglob("*") if p.is_file() and not p.name.startswith(".")))
-    if target == "Mac":
-        files.extend(sorted(p for p in (BASE / "exhibition").rglob("*")
+    files.extend(sorted(p for p in (BASE / "exhibition").rglob("*")
                             if p.is_file() and "__pycache__" not in p.parts
                             and not any(part.startswith(".") for part in p.relative_to(BASE).parts)
-                            and p.suffix in {".py", ".md", ".txt", ".html", ".css", ".js", ".png", ".yml"}))
+                            and p.suffix in {".py", ".md", ".txt", ".html", ".css", ".js", ".png", ".yml", ".cmd", ".cjs"}))
     patterns = ("*.command",) if target == "Mac" else ("*.cmd", "*.ps1")
     for pattern in patterns:
         files.extend(sorted(BASE.glob(pattern)))

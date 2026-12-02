@@ -13,6 +13,9 @@ class Config:
     lossless: bool = False
     upload_edge: int = 2048
     min_free_bytes: int = 512 * 1024 * 1024
+    auto_accept: bool = False
+    buffered: bool = False
+    exclusive_session: bool = False
     public_url: str = 'https://telephone.brulab.eu'
 
     def __post_init__(self):

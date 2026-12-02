@@ -3,6 +3,7 @@ import json
 import secrets
 import shutil
 import threading
+import time
 import warnings
 from PIL import Image, ImageOps, UnidentifiedImageError
 from app import now
@@ -26,13 +27,24 @@ class Manager:
         self.jobs = {}
         self.frame = None
         self.runtime_error = None
+        self.session_id = None
+        self.last_press = 0
         self.bridge = Bridge(config, adapter) if processing_enabled else None
         for p in config.work.glob('*/job.json'):
             job = json.loads(p.read_text())
             if job['status'] == 'processing':
                 job['status'] = 'interrupted'
                 write_json(p, job)
+            if config.auto_accept and job['status'] == 'pending':
+                job.update(status='queued', intake='automatic')
+                write_json(p, job)
             self.jobs[job['id']] = job
+        if config.exclusive_session:
+            candidates = [j for j in self.jobs.values() if not j.get('session_closed') and
+                          (j['status'] in ACTIVE or (j['status'] == 'completed' and j.get('session_managed')))]
+            if candidates:
+                self.session_id = max(candidates, key=lambda j:j['submitted'])['id']
+                self.restore_display()
 
     def save(self, job):
         write_json(self.config.work / job['id'] / 'job.json', job)
@@ -41,7 +53,7 @@ class Manager:
         with self.lock:
             if consent != 'physical-pre-entry':
                 raise ValueError('Physical pre-entry consent workflow is required')
-            if self.paused or sum(j['status'] in ACTIVE for j in self.jobs.values()) >= self.config.queue_limit:
+            if not self.accepting():
                 raise ValueError('Submissions are paused or the queue is full. Please try later.')
             if len(raw) > self.config.max_bytes or not raw:
                 raise ValueError('Choose a photo up to 30 MB')
@@ -62,14 +74,22 @@ class Manager:
                 raise ValueError('Cannot decode this photo. Try JPEG, PNG or WebP; HEIC needs the optional decoder.') from exc
             jid = secrets.token_hex(16)
             job = {'id': jid, 'submitted': now(), 'consent': CONSENT, 'consent_source': 'physical-pre-entry', 'consent_time': None,
-                   'status': 'pending', 'iterations': self.config.iterations, 'upload_bytes': len(raw)}
+                   'status': 'queued' if self.config.auto_accept else 'pending',
+                   'intake': 'automatic' if self.config.auto_accept else 'operator',
+                   'session_managed': self.config.exclusive_session, 'revealed': 0, 'ready_frames': 0, 'iterations': self.config.iterations, 'upload_bytes': len(raw)}
             atomic(self.config.work / jid / 'input.png', output.getvalue())
             self.save(job)
             self.jobs[jid] = job
+            if self.config.exclusive_session:
+                self.session_id = jid
             return jid
 
     def action(self, action, jid=None, value=None):
         with self.lock:
+            if action == 'reveal':
+                return self.reveal()
+            if action == 'end':
+                return self.end_session()
             if action == 'pause':
                 self.paused = bool(value)
                 return
@@ -99,12 +119,17 @@ class Manager:
                 self.save(job)
                 (self.config.work / jid / 'input.png').unlink(missing_ok=True)
             elif action == 'retry' and job['status'] in ('error', 'interrupted'):
+                if self.config.exclusive_session and self.session_id not in (None, jid):
+                    raise ValueError('Another visitor owns the installation')
                 folder = self.config.work / jid
                 if list(folder.glob('[0-9]'*6 + '.json')) or list((self.config.archive / jid).glob('[0-9]'*6 + '.json')):
                     raise ValueError('This run has completed frames; use recovery to avoid repeating inference')
                 if not (folder / 'input.png').is_file():
                     raise ValueError('Original input is unavailable')
                 job.update(status='queued', retry_requested=now())
+                if self.config.exclusive_session:
+                    self.session_id = jid
+                    job.pop('session_closed', None)
                 job.pop('error', None)
             elif action == 'recover' and job['status'] in ('error', 'interrupted'):
                 # Never repeat inference automatically. Recover completed frames only.
@@ -145,26 +170,104 @@ class Manager:
                 raise ValueError('Action not allowed in this state')
             self.save(job)
 
+    def accepting(self):
+        return (not self.paused and not (self.config.exclusive_session and self.session_id)
+                and sum(j['status'] in ACTIVE and not j.get('session_closed') for j in self.jobs.values()) < self.config.queue_limit)
+
+    def restore_display(self):
+        if not self.session_id:
+            return
+        job = self.jobs[self.session_id]
+        index = job.get('revealed', 0)
+        folder = self.config.work / job['id']
+        if index and (folder / f'{index:06d}.png').is_file():
+            record = json.loads((folder / f'{index:06d}.json').read_text())
+            self.frame = ((folder / f'{index:06d}.png').read_bytes(), record)
+
+    def interaction(self, job, event, **fields):
+        path = self.config.work / job['id'] / 'interaction.jsonl'
+        with path.open('a', encoding='utf-8') as file:
+            file.write(json.dumps({'time': now(), 'event': event, **fields})+'\n')
+            file.flush()
+        atomic(self.config.archive / job['id'] / 'interaction.jsonl', path.read_bytes())
+
+    def publish_for(self, job, raw, record):
+        with self.lock:
+            job['ready_frames'] = record['iteration']
+            if not self.config.buffered:
+                self.frame = (raw, record)
+            elif record['iteration'] == 1:
+                self.frame = (raw, record)
+                job['revealed'] = 1
+            self.save(job)
+
+    def reveal(self):
+        if not self.session_id:
+            return {'advanced': False, 'reason': 'no_session'}
+        job = self.jobs[self.session_id]
+        if time.monotonic() - self.last_press < .65:
+            return {'advanced': False, 'reason': 'debounced'}
+        self.last_press = time.monotonic()
+        index = job.get('revealed', 0) + 1
+        if index <= 1 or index > job.get('ready_frames', 0):
+            self.interaction(job, 'press_ignored', reason='buffering')
+            return {'advanced': False, 'reason': 'buffering'}
+        folder = self.config.work / job['id']
+        record = json.loads((folder / f'{index:06d}.json').read_text())
+        raw = (folder / f'{index:06d}.png').read_bytes()
+        self.frame = (raw, record)
+        job.update(revealed=index, last_reveal=now(), reveal_clock=time.time())
+        self.save(job)
+        self.interaction(job, 'frame_revealed', iteration=index)
+        return {'advanced': True, 'iteration': index}
+
+    def end_session(self):
+        if not self.session_id:
+            return {'ended': True}
+        job = self.jobs[self.session_id]
+        if job['status'] == 'processing':
+            job['close_requested'] = True
+            self.stop.set()
+            self.save(job)
+            return {'ended': False, 'reason': 'stopping'}
+        if job['status'] in ('completed', 'stopped', 'recovered') and job.get('ready_frames',0):
+            self.action('cleanup', job['id'])
+        if job['status'] in ('queued','pending'):
+            job['status'] = 'cancelled'
+        job['session_closed'] = now()
+        self.save(job)
+        self.interaction(job, 'session_ended', status=job['status'])
+        self.session_id = None
+        self.last_press = 0
+        self.frame = None
+        return {'ended': True}
+
     def publish(self, raw, record):
         with self.lock:
             self.frame = (raw, record)
 
     def tick(self):
+        with self.lock:
+            if self.session_id:
+                active = self.jobs[self.session_id]
+                finished = active['status'] == 'completed' and active.get('revealed',0) >= active.get('ready_frames',1)
+                if active.get('close_requested') or (finished and time.time()-active.get('reveal_clock',time.time()) >= 8):
+                    self.end_session()
         if not self.processing_enabled:
             return
         with self.lock:
-            job = next((j for j in self.jobs.values() if j['status'] == 'queued'), None)
-            if not job or self.paused:
+            job = self.jobs.get(self.session_id) if self.config.exclusive_session else next((j for j in self.jobs.values() if j['status'] == 'queued'), None)
+            if not job or job['status'] != 'queued' or self.paused:
                 return
             job['status'] = 'processing'
             self.stop.clear()
             self.save(job)
         try:
-            status = self.bridge.run(job, self.stop, self.publish)
+            status = self.bridge.run(job, self.stop, lambda raw, record:self.publish_for(job, raw, record))
             with self.lock:
                 job['status'] = status
                 self.save(job)
-                if status == 'completed':
+                if status == 'completed' and not self.config.buffered:
                     self.action('cleanup', job['id'])
         except Exception as exc:
             with self.lock:

@@ -57,6 +57,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive', type=Path, default=os.environ.get('EXHIBITION_ARCHIVE'))
     parser.add_argument('--work', type=Path, default=Path.home() / 'Library/Application Support/AI-Telephone-Exhibition')
+    parser.add_argument('--worker-config', type=Path, help='Private remote HTTPS worker settings; skip local models')
     parser.add_argument('--upload-only', action='store_true', help='Receive and moderate uploads without starting models or inference')
     parser.add_argument('--lossless', action='store_true')
     parser.add_argument('--iterations', type=int, default=6)
@@ -72,7 +73,8 @@ def main():
     if not args.archive:
         parser.error('Choose an archive folder using --archive or EXHIBITION_ARCHIVE. Use a local OneDrive folder, outside the repository.')
     config = Config(args.work, args.archive, iterations=args.iterations, quality=args.quality,
-                    lossless=args.lossless, upload_edge=args.upload_edge, queue_limit=args.queue_limit)
+                    lossless=args.lossless, upload_edge=args.upload_edge, queue_limit=args.queue_limit,
+                    auto_accept=True, buffered=True, exclusive_session=True)
     config.work.mkdir(parents=True, exist_ok=True)
     with (config.work / 'runtime.lock').open('a') as lock:
         try:
@@ -88,6 +90,14 @@ def main():
             if args.check:
                 print('Uploader configuration is ready; AI processing is off.')
             else:
+                serve(config, args)
+            return
+        if args.worker_config:
+            from .remote import RemoteModels
+            args.remote_adapter = RemoteModels(args.worker_config)
+            info = args.remote_adapter.remote_metadata()
+            print('Home worker connected: ' + str(info.get('gpu', 'remote inference')), flush=True)
+            if not args.check:
                 serve(config, args)
             return
         with model_service(config, args.check):
@@ -120,7 +130,7 @@ def tunnel_command(args):
 
 def serve(config, args):
     command = tunnel_command(args)
-    manager = Manager(config, processing_enabled=not args.upload_only)
+    manager = Manager(config, adapter=getattr(args,'remote_adapter',None), processing_enabled=not args.upload_only)
     public = BoundedServer(('127.0.0.1', 8780), handler_for(manager))
     try:
         private = BoundedServer(('127.0.0.1', 8781), handler_for(manager, True))

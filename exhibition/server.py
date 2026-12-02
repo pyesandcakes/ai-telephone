@@ -59,13 +59,15 @@ def handler_for(manager, private=False):
             path = urlparse(self.path).path
             static = {'/': 'dashboard.html' if private else 'upload.html', '/style.css': 'style.css',
                       '/client.js': 'dashboard.js' if private else 'upload.js'}
+            if private:
+                static.update({'/display':'display.html','/display.js':'display.js'})
             if path in static:
                 p = WEB / static[path]
                 return self.send(200, p.read_bytes(), mimetypes.guess_type(p.name)[0] or 'text/plain')
             if path == '/health':
                 with manager.lock:
                     from .queue_manager import ACTIVE
-                    accepting = not manager.paused and sum(j['status'] in ACTIVE for j in manager.jobs.values()) < manager.config.queue_limit
+                    accepting = manager.accepting()
                     return self.send(200, {'accepting': accepting, 'cloud_sync': 'not verified'})
             if private and not self.admin():
                 return self.send(401, {'error': 'Open the private control link on this Mac'})
@@ -79,6 +81,7 @@ def handler_for(manager, private=False):
                     except (OSError, ValueError):
                         records, archive_bytes, archive_status = [], 0, 'unavailable or invalid metadata'
                     return self.send(200, {'jobs': list(manager.jobs.values()), 'paused': manager.paused,
+                                          'session': manager.jobs.get(manager.session_id) if manager.session_id else None, 'auto_accept': manager.config.auto_accept,
                                           'iterations': manager.config.iterations, 'processing_enabled': manager.processing_enabled,
                                           'submissions': len(manager.jobs), 'generated_images': sum(r['source'] == 'generated' for r in records),
                                           'archive_bytes': archive_bytes, 'archive_status': archive_status, 'runtime_error': manager.runtime_error, 'gateway': 'listening on 127.0.0.1:8780', 'archived_frames': len(records),
@@ -92,6 +95,12 @@ def handler_for(manager, private=False):
                         p = manager.config.work / jid / 'input.png'
                         if p.is_file():
                             return self.send(200, p.read_bytes(), 'image/png')
+            if private and path == '/api/presentation':
+                with manager.lock:
+                    job = manager.jobs.get(manager.session_id) if manager.session_id else None
+                    ready = bool(job and job.get('ready_frames',0) > max(1,job.get('revealed',0)))
+                    phase = 'idle' if not job else 'ready' if ready else 'complete' if job['status']=='completed' and job.get('revealed',0)>=job.get('ready_frames',1) else 'error' if job['status'] in ('error','interrupted') else 'buffering'
+                    return self.send(200, {'phase':phase,'can_reveal':ready,'frame':manager.frame[1] if manager.frame else None})
             if private and path == '/api/frame':
                 with manager.lock:
                     return self.send(200, manager.frame[1] if manager.frame else {})
@@ -153,10 +162,10 @@ def handler_for(manager, private=False):
                     data = json.loads(raw)
                     if not isinstance(data, dict):
                         raise ValueError('Expected an object')
-                    manager.action(data.get('action'), data.get('id'), data.get('value'))
-                    return self.send(200, {'ok': True})
+                    result = manager.action(data.get('action'), data.get('id'), data.get('value'))
+                    return self.send(200, {'ok': True, **(result or {})})
                 jid = manager.submit(raw, self.headers.get('X-Consent'))
-                return self.send(201, {'receipt': jid, 'status': 'pending'})
+                return self.send(201, {'receipt': jid, 'status': manager.jobs[jid]['status']})
             except (ValueError, TypeError) as exc:
                 self.send(400, {'error': str(exc)})
             except OSError:

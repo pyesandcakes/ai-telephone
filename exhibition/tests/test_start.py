@@ -13,6 +13,8 @@ from exhibition.inference_lock import exclusive
 
 class StartTests(unittest.TestCase):
     def setUp(self):
+        prefs=patch('exhibition.settings.load',return_value={})
+        prefs.start();self.addCleanup(prefs.stop)
         tunnel=patch('exhibition.settings.tunnel_arguments',return_value=[])
         tunnel.start()
         self.addCleanup(tunnel.stop)
@@ -63,6 +65,15 @@ class StartTests(unittest.TestCase):
         command=install.call_args.args[0]
         self.assertEqual(command[:4],['/test/python','-m','pip','install'])
         self.assertEqual(command[-1], start.BASE / 'exhibition/requirements-upload.txt')
+
+    def test_remote_both_mode_never_sets_up_local_models(self):
+        with patch('exhibition.settings.load',return_value={'worker_config':'/test/worker.json'}), patch('exhibition.start.archive_folder',return_value='/test/archive'), patch('exhibition.start.uploader_python',return_value='/test/python'), patch('exhibition.start.subprocess.call') as setup, patch('exhibition.start.supervise',return_value=0) as supervise:
+            self.assertEqual(start.run('3'),0)
+        setup.assert_not_called()
+        commands,env=supervise.call_args.args
+        self.assertEqual(len(commands),1)
+        self.assertIn('--worker-config',commands[0])
+        self.assertNotIn('--upload-only',commands[0])
 
     def test_second_app_failure_stops_first_app(self):
         first = Mock()

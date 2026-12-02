@@ -10,3 +10,5 @@
 @keyframes arrival-mark{from{opacity:0}to{opacity:1}}
 @keyframes send-off-reduced{from{opacity:1}to{opacity:0}}
 @media(prefers-reduced-motion:reduce){.transfer-card.sent{animation:send-off-reduced .15s linear forwards}.rings[data-state=received]::after{animation:arrival-mark .15s both}}
+
+.exhibition-screen{max-width:none;min-height:100svh;padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}.exhibition-screen #art{width:min(70vh,90vw);height:min(70vh,90vw);max-width:90vw;max-height:70vh;object-fit:contain;box-shadow:0 0 90px #6c77952a}.exhibition-screen #screen-state{font-size:clamp(20px,3vw,40px);letter-spacing:-.03em}.exhibition-screen p{max-width:900px;font-size:clamp(16px,1.5vw,25px);margin:0}.image-reveal{animation:reveal-frame .35s ease-out}@keyframes reveal-frame{from{filter:blur(14px);transform:scale(.97);opacity:.2}to{filter:blur(0);transform:scale(1);opacity:1}}@media(prefers-reduced-motion:reduce){.image-reveal{animation:none}}
