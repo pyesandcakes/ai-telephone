@@ -7,7 +7,7 @@ class Config:
     archive: Path
     queue_limit: int = 12
     max_bytes: int = 30 * 1024 * 1024
-    max_pixels: int = 40_000_000
+    max_pixels: int = 64_000_000
     iterations: int = 6
     quality: int = 92
     lossless: bool = False

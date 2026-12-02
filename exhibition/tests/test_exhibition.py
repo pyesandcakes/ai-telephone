@@ -107,6 +107,44 @@ class ExhibitionTests(unittest.TestCase):
         out=io.BytesIO();Image.new('RGB',(30,20),'red').save(out,'HEIF')
         jid=self.submit(out.getvalue())
         self.assertTrue((self.config.work/jid/'input.png').is_file())
+    def test_multi_picture_jpeg_uses_primary_photo_not_auxiliary_image(self):
+        output=io.BytesIO()
+        primary=Image.new('RGB',(30,20),'red')
+        auxiliary=Image.new('RGB',(8,6),'blue')
+        exif=Image.Exif();exif[274]=6;exif[315]='Private author'
+        primary.save(output,'MPO',save_all=True,append_images=[auxiliary],exif=exif)
+        raw=output.getvalue()
+        with Image.open(io.BytesIO(raw)) as image:
+            self.assertEqual(image.format,'MPO')
+            from PIL import ImageOps
+            expected=ImageOps.exif_transpose(image).convert('RGB').tobytes()
+        jid=self.submit(raw)
+        with Image.open(self.config.work/jid/'input.png') as normalized:
+            self.assertEqual(normalized.size,(20,30))
+            self.assertEqual(normalized.tobytes(),expected)
+            self.assertEqual(dict(normalized.getexif()),{})
+        job=self.manager.jobs[jid]
+        self.assertEqual((job['upload_format'],job['upload_width'],job['upload_height']),('MPO',30,20))
+        self.assertEqual((job['normalized_width'],job['normalized_height']),(20,30))
+
+    def test_48_megapixel_phone_photo_keeps_full_inference_resolution(self):
+        out=io.BytesIO()
+        large=Image.new('RGB',(8064,6048),'orange')
+        large.save(out,'JPEG');large.close()
+        jid=self.submit(out.getvalue())
+        with Image.open(self.config.work/jid/'input.png') as normalized:
+            self.assertEqual(normalized.size,(8064,6048))
+        self.assertEqual(self.manager.jobs[jid]['upload_format'],'JPEG')
+
+    def test_format_and_resolution_rejections_are_distinct(self):
+        out=io.BytesIO();Image.new('RGB',(10,10)).save(out,'BMP')
+        with self.assertRaisesRegex(ValueError,r'format \(BMP\)'):
+            self.submit(out.getvalue())
+        self.config.max_pixels=100
+        with self.assertRaisesRegex(ValueError,'limit is'):
+            self.submit(photo((20,20)))
+        self.assertEqual(self.manager.jobs,{})
+
     def test_existing_model_service_is_not_stopped(self):
         from exhibition.launch import model_service
         with patch('prepare.local_json',return_value={}), patch('prepare.prepare'), patch('exhibition.launch.subprocess.Popen') as spawn:

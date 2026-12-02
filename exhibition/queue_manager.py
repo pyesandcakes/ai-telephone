@@ -121,14 +121,24 @@ class Manager:
                 with warnings.catch_warnings():
                     warnings.simplefilter('error', Image.DecompressionBombWarning)
                     with Image.open(io.BytesIO(raw)) as im:
-                        if im.format not in ('JPEG', 'PNG', 'WEBP', 'HEIF', 'HEIC') or im.width * im.height > self.config.max_pixels:
-                            raise ValueError('Unsupported image or too many pixels')
+                        source_format = im.format
+                        if source_format not in ('JPEG', 'MPO', 'PNG', 'WEBP', 'HEIF', 'HEIC'):
+                            raise ValueError(f'This photo format ({source_format or "unknown"}) is unsupported. Choose JPEG, HEIC, PNG or WebP.')
+                        # Pillow identifies some multi-picture JPEGs as MPO. Use its primary
+                        # visible image, never an auxiliary HDR gain map or another frame.
+                        if source_format == 'MPO':
+                            im.seek(0)
+                        source_size = im.size
+                        if im.width * im.height > self.config.max_pixels:
+                            raise ValueError(f'This photo is {im.width*im.height/1_000_000:.1f} MP. The limit is {self.config.max_pixels/1_000_000:g} MP; choose a smaller photo.')
                         im.load()
                         im = ImageOps.exif_transpose(im).convert('RGB')
                         im.info.clear()
                         output = io.BytesIO()
                         im.save(output, 'PNG')
-            except (OSError, UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+            except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+                raise ValueError(f'This photo is too large to decode safely. Choose a photo up to {self.config.max_pixels/1_000_000:g} MP.') from exc
+            except (OSError, UnidentifiedImageError) as exc:
                 raise ValueError('Cannot decode this photo. Try JPEG, PNG or WebP; HEIC needs the optional decoder.') from exc
             with self.lock:
                 self.check_upload(key)
@@ -136,7 +146,9 @@ class Manager:
                 job = {'id': jid, 'submitted': now(), 'consent': CONSENT, 'consent_source': 'physical-pre-entry', 'consent_time': None,
                        'status': 'queued' if self.config.auto_accept else 'pending',
                        'intake': 'automatic' if self.config.auto_accept else 'operator',
-                       'session_managed': self.config.exclusive_session, 'revealed': 0, 'ready_frames': 0, 'iterations': self.config.iterations, 'upload_bytes': len(raw)}
+                       'session_managed': self.config.exclusive_session, 'revealed': 0, 'ready_frames': 0, 'iterations': self.config.iterations, 'upload_bytes': len(raw),
+                       'upload_format': source_format, 'upload_width': source_size[0], 'upload_height': source_size[1],
+                       'normalized_width': im.width, 'normalized_height': im.height}
                 if key_hash:
                     job['upload_key_hash'] = key_hash
                 atomic(self.config.work / jid / 'input.png', output.getvalue())

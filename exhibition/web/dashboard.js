@@ -4,7 +4,7 @@ let token = incoming || sessionStorage.getItem('exhibition-token');
 history.replaceState(null,'',location.pathname);
 const headers = {Authorization:'Bearer '+token};
 const screenChannel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('ai-telephone-screens'):null;
-let remoteControl=false,currentSession=null,currentRevealed=0;
+let remoteControl=false,currentSession=null,currentRevealed=0,lastAction=null;
 const $ = id=>document.getElementById(id);
 $('unlock').hidden=!!token;
 $('unlock').onsubmit=async event=>{
@@ -15,7 +15,7 @@ $('unlock').onsubmit=async event=>{
 async function action(action,id,value){
  try { const guarded=remoteControl&&currentSession&&['reveal','end'].includes(action);
  const payload=guarded?{action,session:currentSession,iteration:currentRevealed+1}:{action,id,value};
- const r=await fetch(guarded?'/api/display-action':'/api/action',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw Error(d.error);const advanced=d.advanced||(d.accepted&&!d.already_applied);if(action==='reveal'&&advanced&&screenChannel)screenChannel.postMessage('refresh');$('notice').textContent=action==='end'?'Ending this turn…':action==='reveal'?(advanced?'Image revealed.':'Next image is still preparing.'):'Saved.';await refresh(); }catch(e){$('notice').textContent=e.message;}
+ const r=await fetch(guarded?'/api/display-action':'/api/action',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw Error(d.error);lastAction=action;const advanced=d.advanced||(d.accepted&&!d.already_applied);if(action==='reveal'&&advanced&&screenChannel)screenChannel.postMessage('refresh');$('notice').textContent=action==='end'?'Ending this turn…':action==='reveal'?(advanced?'Image revealed.':'Next image is still preparing.'):'Saved.';await refresh(); }catch(e){$('notice').textContent=e.message;}
 }
 $('image-screen').onclick=()=>window.open('/image#token='+encodeURIComponent(token),'_blank');
 $('text-screen').onclick=()=>window.open('/text#token='+encodeURIComponent(token),'_blank');
@@ -31,7 +31,7 @@ async function refresh(){
  const d=await r.json();$('unlock').hidden=true;
  $('health').textContent=`${d.processing_enabled?'AI processing enabled':'Upload only — AI processing off; queued photos wait for option 3'} · ${d.paused?'Intake paused':d.session?'Visitor turn reserved':d.uploading?'Receiving photo':'Ready for next visitor'} · ${d.submissions} submissions · ${d.generated_images} generated images · Frame ${d.current_iteration} · ${(d.archive_bytes/1024**2).toFixed(1)} MB archived · ${(d.free_bytes/1024**3).toFixed(1)} GB free · Archive: ${d.archive} (${d.archive_status}) · Upload gateway: ${d.gateway} · OneDrive cloud sync: ${d.cloud_sync}`;
  if(d.display_client) $('health').textContent=`Mac display and button only · ${d.display_connected?'Connected to PC':'PC unavailable; cached playback only'} · Generation and OneDrive archive are on the PC`;
- const job=d.session;remoteControl=!d.display_client;currentSession=job&&job.id;currentRevealed=job&&job.revealed||0;
+ const job=d.session;if(!job&&lastAction==='end'){lastAction=null;$('notice').textContent='';}remoteControl=!d.display_client;currentSession=job&&job.id;currentRevealed=job&&job.revealed||0;
  if(!$('iterations').dataset.loaded){$('iterations').value=d.iterations;$('iterations').dataset.loaded='true';}
  $('pause').hidden=!!d.paused;$('resume').hidden=!d.paused;$('end').disabled=!job&&!d.uploading;
  $('turn-state').textContent=job?['error','interrupted'].includes(job.status)?'This turn needs attention':job.close_requested?'Ending turn safely…':`${job.status==='completed'?'Ready to play':'Preparing images'} · ${job.ready_frames||0} ready · ${job.revealed||0} shown`:d.uploading?'Receiving a photo…':d.paused?'Intake paused':d.display_client&&!d.display_connected?'PC disconnected · Waiting to reconnect':'Ready for the next visitor';

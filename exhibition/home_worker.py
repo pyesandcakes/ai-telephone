@@ -123,7 +123,7 @@ def worker_handler(adapter,work,key,metadata,archive_config=None):
                         with warnings.catch_warnings():
                             warnings.simplefilter('error',Image.DecompressionBombWarning)
                             with Image.open(io.BytesIO(raw)) as image:
-                                if image.format!='PNG' or image.width*image.height>40_000_000:raise ValueError('Invalid inference PNG')
+                                if image.format!='PNG' or image.width*image.height>64_000_000:raise ValueError('Invalid inference PNG')
                                 image.verify()
                         context=data.get('frame_context')
                         receipt=None

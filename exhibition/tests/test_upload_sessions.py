@@ -177,3 +177,15 @@ class UploadSessionTests(unittest.TestCase):
         configure_invitation(self.config,rotate=True)
         self.assertNotEqual(self.config.invite_key,first)
         self.assertNotIn(first,path.read_text())
+
+    def test_hdr_jpeg_is_accepted_over_http_and_metadata_reaches_operator(self):
+        import io
+        from PIL import Image
+        out=io.BytesIO()
+        Image.new('RGB',(32,24),'orange').save(out,'MPO',save_all=True,append_images=[Image.new('RGB',(8,6),'grey')])
+        key='a'*64;self.request('/claim-upload',key)
+        code,result=self.request('/upload',key,out.getvalue())
+        self.assertEqual(code,201,result)
+        job=self.manager.jobs[result['receipt']]
+        self.assertEqual(job['upload_format'],'MPO')
+        self.assertEqual((job['upload_width'],job['upload_height']),(32,24))

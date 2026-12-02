@@ -197,3 +197,22 @@ The updated client identifies itself as `AI-Telephone-Exhibition/1.0`, rather th
 - **PC control key rejected:** Access reached the application, but its bearer key is wrong. Stop the Mac client, re-run `bash Start-AI-Telephone.command --configure-host`, paste the contents of the running PC host's `worker.key` (not the filename, invitation or Cloudflare token), then start option 3 again. Use the actual work/key location printed by the Windows host, normally `%LOCALAPPDATA%\AI-Telephone-Worker\worker.key`.
 - **Cloudflare Access rejected:** verify the service-token Client ID and Secret match the specific token authorized by the application's saved Service Auth policy.
 - **Hostname does not resolve:** confirm the private published route exists; a newly added hostname may remain negatively cached by the local resolver for a while.
+
+
+### Phone image compatibility
+
+The updated uploader accepts JPEG, MPO/multi-picture JPEG, HEIC/HEIF (with the bundled
+optional decoder), PNG and WebP, up to 30 MB and 64 million pixels. This includes
+48-megapixel phone photos. A multi-picture JPEG uses the primary visible photo;
+auxiliary images/gain maps are not treated as visitor submissions. Orientation is
+applied and metadata is stripped when creating the canonical RGB PNG. The original
+accepted dimensions are preserved for inference; display/archive compression still
+happens after interpretation. Format and resolution failures now have separate
+messages. Research job metadata records the decoded source format and dimensions
+and the normalized dimensions, without the visitor's filename.
+
+This upload validation runs on the PC. Applying this patch only to the Mac cannot
+change phone acceptance: update the Windows source files and restart its existing
+host after the active turn finishes. Keep the existing AppData preferences, keys,
+NFC invitation, model environment and OneDrive archive. No DNS/Access change is
+required for this compatibility update.
