@@ -21,16 +21,28 @@ def choose():
         print('Please enter 1, 2 or 3.', flush=True)
 
 
-def archive_folder():
+def archive_folder(force=False):
+    from . import settings
     existing = os.environ.get('EXHIBITION_ARCHIVE')
-    if existing:
+    if existing and not force:
         return existing
+    saved = settings.load().get('archive')
+    if not force and saved and Path(saved).is_dir():
+        print('Archive: ' + saved, flush=True)
+        return saved
     result = subprocess.run(['/usr/bin/osascript', '-e',
         'POSIX path of (choose folder with prompt "Choose the local OneDrive exhibition archive folder")'],
         capture_output=True, text=True)
     if result.returncode:
         return None
-    return result.stdout.strip() or None
+    selected = result.stdout.strip()
+    if not selected:
+        return None
+    folder = Path(selected).expanduser().resolve()
+    if not folder.is_dir():
+        raise RuntimeError('Please choose an existing local archive folder')
+    settings.update(archive=str(folder))
+    return str(folder)
 
 
 def supervise(commands, env):
@@ -96,6 +108,8 @@ def run(selection):
     if not archive:
         print('Archive folder selection cancelled. Nothing was started.', flush=True)
         return 0
+    from .settings import tunnel_arguments
+    tunnel = tunnel_arguments()
     if selection == '2':
         python = uploader_python()
     else:
@@ -109,8 +123,7 @@ def run(selection):
     exhibition = [python, '-m', 'exhibition.launch']
     if selection == '2':
         exhibition.append('--upload-only')
-    if os.environ.get('EXHIBITION_TUNNEL_CONFIG'):
-        exhibition += ['--tunnel-config', os.environ['EXHIBITION_TUNNEL_CONFIG']]
+    exhibition += tunnel
     commands = [exhibition]
     if selection == '3':
         lock = Path.home() / 'Library/Application Support/AI-Telephone-Exhibition/inference.lock'
@@ -120,6 +133,11 @@ def run(selection):
 
 
 def main():
+    if sys.argv[1:] == ['--configure']:
+        from .settings import tunnel_arguments
+        if archive_folder(force=True):
+            tunnel_arguments(force=True)
+        return 0
     if sys.argv[1:] == ['--original-child']:
         import app
         from .inference_lock import CoordinatedModels

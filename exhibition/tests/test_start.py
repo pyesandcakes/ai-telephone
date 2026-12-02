@@ -12,6 +12,11 @@ from exhibition.inference_lock import exclusive
 
 
 class StartTests(unittest.TestCase):
+    def setUp(self):
+        tunnel=patch('exhibition.settings.tunnel_arguments',return_value=[])
+        tunnel.start()
+        self.addCleanup(tunnel.stop)
+
     def test_menu_reprompts_and_accepts_all_three_options(self):
         for selection in ('1', '2', '3'):
             with patch('builtins.input', side_effect=['wrong', selection]), patch('sys.stdout', new=io.StringIO()):
@@ -37,7 +42,7 @@ class StartTests(unittest.TestCase):
 
     def test_uploader_and_both_preserve_archive_and_tunnel_settings(self):
         for selection, count in [('2', 1), ('3', 2)]:
-            with patch.dict(os.environ, {'EXHIBITION_TUNNEL_CONFIG':'/test/tunnel.yml'}, clear=True), patch('exhibition.start.archive_folder', return_value='/test/archive'), patch('exhibition.start.subprocess.call', return_value=0), patch('exhibition.start.uploader_python', return_value='/test/python'), patch('launch.choose_environment', return_value=Path('/test/python')), patch('exhibition.start.supervise', return_value=0) as supervise:
+            with patch('exhibition.settings.tunnel_arguments',return_value=['--tunnel-config','/test/tunnel.yml']), patch.dict(os.environ, {'EXHIBITION_TUNNEL_CONFIG':'/test/tunnel.yml'}, clear=True), patch('exhibition.start.archive_folder', return_value='/test/archive'), patch('exhibition.start.subprocess.call', return_value=0), patch('exhibition.start.uploader_python', return_value='/test/python'), patch('launch.choose_environment', return_value=Path('/test/python')), patch('exhibition.start.supervise', return_value=0) as supervise:
                 self.assertEqual(start.run(selection), 0)
             commands, env = supervise.call_args.args
             self.assertEqual(len(commands), count)

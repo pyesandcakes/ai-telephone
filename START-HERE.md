@@ -10,7 +10,7 @@ the ZIP preview.
 2. **Exhibition uploader only**
 3. **Both**
 
-For options 2 and 3, choose the local OneDrive archive folder when prompted. Keep the launcher terminal open; Ctrl+C stops the selected apps safely. See [the exhibition guide](exhibition/README.md) for physical consent, tunnel setup and uploader details.
+For options 2 and 3, choose the local OneDrive archive folder once; the launcher remembers it. The launcher can also remember your Cloudflare tunnel token privately and start the connector automatically. Keep the launcher terminal open; Ctrl+C stops the selected apps safely. See [the exhibition guide](exhibition/README.md) for physical consent, tunnel setup and uploader details.
 
 **Windows:** double-click `Start-AI-Telephone.cmd`.
 

@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 import signal
+import shutil
 import subprocess
 import threading
 import time
@@ -62,7 +63,9 @@ def main():
     parser.add_argument('--quality', type=int, default=92)
     parser.add_argument('--upload-edge', type=int, default=2048)
     parser.add_argument('--queue-limit', type=int, default=12)
-    parser.add_argument('--tunnel-config', type=Path)
+    tunnel = parser.add_mutually_exclusive_group()
+    tunnel.add_argument('--tunnel-config', type=Path)
+    tunnel.add_argument('--tunnel-token-file', type=Path)
     parser.add_argument('--check', action='store_true', help='Check existing local models without downloading')
     parser.add_argument('--no-browser', action='store_true')
     args = parser.parse_args()
@@ -94,7 +97,29 @@ def main():
             serve(config, args)
 
 
+def tunnel_command(args):
+    config = getattr(args, 'tunnel_config', None)
+    token_file = getattr(args, 'tunnel_token_file', None)
+    if not config and not token_file:
+        return None
+    if config and token_file:
+        raise ValueError('Choose only one Cloudflare configuration method')
+    executable = shutil.which('cloudflared')
+    if not executable:
+        executable = next((p for p in ('/opt/homebrew/bin/cloudflared', '/usr/local/bin/cloudflared') if Path(p).is_file()), None)
+    if not executable:
+        raise RuntimeError('cloudflared is not installed; install it before enabling automatic tunnel startup')
+    if token_file:
+        if not token_file.is_file():
+            raise RuntimeError('Saved Cloudflare token file is missing; reconfigure the exhibition launcher')
+        return [executable, 'tunnel', 'run', '--token-file', str(token_file.resolve())]
+    if not config.is_file():
+        raise RuntimeError('Cloudflare tunnel configuration file is missing')
+    return [executable, 'tunnel', '--config', str(config.resolve()), 'run']
+
+
 def serve(config, args):
+    command = tunnel_command(args)
     manager = Manager(config, processing_enabled=not args.upload_only)
     public = BoundedServer(('127.0.0.1', 8780), handler_for(manager))
     try:
@@ -112,9 +137,11 @@ def serve(config, args):
             worker.start()
         else:
             print('UPLOAD ONLY — no Ollama or AI inference. Approved photos wait for option 3.', flush=True)
-        if args.tunnel_config:
-            # Explicit opt-in; never logs in, creates a tunnel, or changes DNS.
-            tunnel = subprocess.Popen(['cloudflared', 'tunnel', '--config', str(args.tunnel_config.resolve()), 'run'])
+        if command:
+            # Explicit saved configuration only; never log in, create tunnels, or change DNS.
+            env = {k: v for k, v in os.environ.items() if k not in ('TUNNEL_TOKEN', 'TUNNEL_TOKEN_FILE')}
+            tunnel = subprocess.Popen(command, env=env)
+            print('Starting saved Cloudflare tunnel. Public reachability still needs connection confirmation.', flush=True)
         url = f'http://127.0.0.1:8781/#token={manager.token}'
         print(f'Operator: {url}\nUpload gateway: http://127.0.0.1:8780\nPublic target: {config.public_url}\nOneDrive cloud synchronization is not verified.', flush=True)
         if not args.no_browser:

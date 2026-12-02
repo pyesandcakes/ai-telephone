@@ -24,13 +24,23 @@ Double-click the existing `Start-AI-Telephone.command`. It offers:
 2. **Exhibition uploader only** — upload gateway and moderation queue only. No Ollama startup, model setup, model downloads or AI inference. Approved photos wait for option 3.
 3. **Both** — original AI Telephone controls plus the exhibition uploader/dashboard and exhibition AI processing.
 
-Options 2 and 3 ask for the OneDrive archive folder (or use `EXHIBITION_ARCHIVE`). Option 2 reuses an existing Python environment or prepares a small uploader environment with Pillow and HEIC decoding only. Option 3 uses the existing AI setup to prepare any missing model dependencies/weights, then starts the chosen apps. Option 3 serializes model calls across both apps so they cannot perform inference simultaneously; each keeps its own feedback loop and storage. Press Ctrl+C in the launcher terminal to stop both safely. If either app exits, the other is stopped too. The uploader's visitor interface remains only the circles and Choose Photo button.
+Options 2 and 3 remember the selected OneDrive archive folder in private launcher preferences outside the repository. The folder picker appears only on first setup, when the saved folder is unavailable, or when reconfiguring. `EXHIBITION_ARCHIVE` overrides the saved choice for that launch. Option 2 reuses an existing Python environment or prepares a small uploader environment with Pillow and HEIC decoding only. Option 3 uses the existing AI setup to prepare any missing model dependencies/weights, then starts the chosen apps. Option 3 serializes model calls across both apps so they cannot perform inference simultaneously; each keeps its own feedback loop and storage. Press Ctrl+C in the launcher terminal to stop both safely. If either app exits, the other is stopped too. The uploader's visitor interface remains only the circles and Choose Photo button.
 
-Set `EXHIBITION_TUNNEL_CONFIG` to your already configured tunnel YAML file to start that tunnel with options 2 or 3. No login, tunnel creation or DNS changes happen automatically. Explicit command-line arguments to `Start-AI-Telephone.command` still go to the original launcher, preserving the existing demo/testing shortcuts.
+For a dashboard-managed tunnel such as `artificeupload`, the launcher remembers a private token-file path and starts the connector automatically with options 2 or 3. First-time setup accepts the token using hidden terminal input; if already configured, no token prompt appears. Set `EXHIBITION_TUNNEL_TOKEN_FILE` to override the token file for one launch. For locally managed tunnels, `EXHIBITION_TUNNEL_CONFIG` can point to an existing YAML configuration instead. No login, tunnel creation or DNS changes happen automatically. Explicit command-line arguments to `Start-AI-Telephone.command` still go to the original launcher, preserving the existing demo/testing shortcuts.
 
-Choose an existing local OneDrive archive folder when prompted. Keep work storage outside OneDrive; default: `~/Library/Application Support/AI-Telephone-Exhibition`. Only the AI options use the original model setup workflow, which can download missing dependencies/models and starts Ollama if needed. The direct `python -m exhibition.launch` command starts a loopback Ollama service if needed, stops only the service it started, and requires models to be prepared already. Already running Ollama is left running.
+Choose an existing local OneDrive archive folder on first setup; subsequent launches reuse it. Keep work storage outside OneDrive; default: `~/Library/Application Support/AI-Telephone-Exhibition`. Only the AI options use the original model setup workflow, which can download missing dependencies/models and starts Ollama if needed. The direct `python -m exhibition.launch` command starts a loopback Ollama service if needed, stops only the service it started, and requires models to be prepared already. Already running Ollama is left running.
 
-For repeatable configuration, export `EXHIBITION_ARCHIVE` or launch explicitly with the prepared environment:
+Launcher preferences live under `~/Library/Application Support/AI-Telephone-Exhibition/launcher/`. The directory is mode 700; `settings.json` and `cloudflare.token` are mode 600. Tokens are stored as a private local file, not in Git, OneDrive, command-line arguments or settings JSON. The credential is not encrypted by the app. The launcher stops only the connector it starts; independently installed Cloudflare services/connectors remain running. It never authenticates the account, creates a tunnel, rotates a token, changes routes or modifies DNS on launch.
+
+To change the remembered folder or token:
+
+```sh
+bash Start-AI-Telephone.command --configure-exhibition
+```
+
+In the folder picker choose the new folder; at the hidden token prompt, Return keeps an existing token. If no token is configured, Return records that Cloudflare is managed separately and skips automatic connector startup. Reconfiguration can later switch that choice. Ordinary first-time setup requires a terminal so hidden token entry is available.
+
+For explicit configuration, export `EXHIBITION_ARCHIVE` or launch with the prepared environment:
 
 ```sh
 python -m exhibition.launch --upload-only --archive "/absolute/path/to/OneDrive/AI-Telephone-Archive/Demo-Day"
@@ -82,7 +92,9 @@ cloudflared tunnel --config /absolute/path/to/exhibition-tunnel.yml ingress vali
 cloudflared tunnel --config /absolute/path/to/exhibition-tunnel.yml run ai-telephone-exhibition
 ```
 
-Or let the exhibition launcher manage the preconfigured tunnel process:
+For dashboard-managed tunnels, keep the published application route in Cloudflare pointed only at `http://127.0.0.1:8780`; a local YAML file is unnecessary. The primary Mac launcher uses the saved token file automatically. The direct runtime also accepts `--tunnel-token-file /absolute/path/to/token-file`. Never pass both token-file and YAML options.
+
+For a locally managed tunnel, the direct runtime can manage the preconfigured tunnel process:
 
 ```sh
 python -m exhibition.launch --archive "/absolute/path/to/archive" --tunnel-config /absolute/path/to/exhibition-tunnel.yml
@@ -113,7 +125,7 @@ OneDrive's desktop client handles cloud synchronization. A verified local write 
 ## Tests and demo-day checks
 
 ```sh
-python -m unittest -v exhibition.tests.test_exhibition exhibition.tests.test_start exhibition.tests.test_vision test_app test_launch test_capture
+python -m unittest -v exhibition.tests.test_exhibition exhibition.tests.test_start exhibition.tests.test_settings exhibition.tests.test_vision test_app test_launch test_capture
 bash -n Start-AI-Telephone.command
 node --check exhibition/web/upload.js
 node --check exhibition/web/dashboard.js
