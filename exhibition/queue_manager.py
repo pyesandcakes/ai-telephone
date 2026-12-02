@@ -136,8 +136,12 @@ class Manager:
                 folder = self.config.work / jid
                 for p in sorted(folder.glob('[0-9]'*6 + '.json')):
                     record = json.loads(p.read_text())
-                    archive_frame(self.config, self.config.archive / jid,
-                                  p.with_suffix('.png').read_bytes(), record)
+                    if self.bridge and getattr(self.bridge.adapter,'remote_archive_enabled',False):
+                        receipt=self.bridge.adapter.verify_archive(jid,record['iteration'])
+                        write_json(self.config.archive / jid / p.name,receipt)
+                    else:
+                        archive_frame(self.config, self.config.archive / jid,
+                                      p.with_suffix('.png').read_bytes(), record)
                 write_json(self.config.archive / jid / 'recovery.json', {'time': now(), 'status': 'interrupted', 'job': job})
                 from .research import export
                 export(self.config)
@@ -156,7 +160,11 @@ class Manager:
                         source_ok = digest(source.read_bytes()) == archived['inference_sha256']
                     else:
                         source_ok = bool(job.get('cleanup_started'))
-                    archive_ok = digest((self.config.archive / jid / archived['archive_image']).read_bytes()) == archived['archive_sha256']
+                    if self.bridge and getattr(self.bridge.adapter,'remote_archive_enabled',False):
+                        remote=self.bridge.adapter.verify_archive(jid,archived['iteration'])
+                        archive_ok=remote['archive_sha256']==archived['archive_sha256'] and remote['inference_sha256']==archived['inference_sha256']
+                    else:
+                        archive_ok = digest((self.config.archive / jid / archived['archive_image']).read_bytes()) == archived['archive_sha256']
                     if not source_ok or not archive_ok:
                         raise ValueError('Archive verification failed; retaining originals')
                 if not list(folder.glob('[0-9]'*6 + '.json')):
@@ -189,11 +197,21 @@ class Manager:
         with path.open('a', encoding='utf-8') as file:
             file.write(json.dumps({'time': now(), 'event': event, **fields})+'\n')
             file.flush()
-        atomic(self.config.archive / job['id'] / 'interaction.jsonl', path.read_bytes())
+        if job.get('archive_on_home'):
+            job['interactions_pending']=True
+            self.save(job)
+        if self.bridge and getattr(self.bridge.adapter,'remote_archive_enabled',False):
+            self.bridge.adapter.record_interactions(job['id'],path.read_bytes(),job['status'])
+            job['interactions_pending']=False
+            self.save(job)
+        else:
+            atomic(self.config.archive / job['id'] / 'interaction.jsonl', path.read_bytes())
 
     def publish_for(self, job, raw, record):
         with self.lock:
             job['ready_frames'] = record['iteration']
+            if record.get('archive_location')=='home_pc':
+                job['archive_on_home']=True
             if not self.config.buffered:
                 self.frame = (raw, record)
             elif record['iteration'] == 1:
@@ -230,7 +248,7 @@ class Manager:
             self.stop.set()
             self.save(job)
             return {'ended': False, 'reason': 'stopping'}
-        if job['status'] in ('completed', 'stopped', 'recovered') and job.get('ready_frames',0):
+        if job['status'] in ('completed', 'stopped', 'recovered') and job.get('ready_frames',0) and not (job.get('archive_on_home') and not (self.bridge and getattr(self.bridge.adapter,'remote_archive_enabled',False))):
             self.action('cleanup', job['id'])
         if job['status'] in ('queued','pending'):
             job['status'] = 'cancelled'
@@ -247,6 +265,13 @@ class Manager:
             self.frame = (raw, record)
 
     def tick(self):
+        if self.bridge and getattr(self.bridge.adapter,'remote_archive_enabled',False):
+            for previous in list(self.jobs.values()):
+                if previous.get('interactions_pending'):
+                    path=self.config.work/previous['id']/'interaction.jsonl'
+                    self.bridge.adapter.record_interactions(previous['id'],path.read_bytes(),previous['status'])
+                    previous['interactions_pending']=False
+                    self.save(previous)
         with self.lock:
             if self.session_id:
                 active = self.jobs[self.session_id]

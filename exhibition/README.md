@@ -24,7 +24,7 @@ Double-click the existing `Start-AI-Telephone.command`. It offers:
 2. **Exhibition uploader only** — upload gateway and automatic intake queue only. No Ollama startup, model setup, model downloads or AI inference. The current visitor’s photo waits for option 3.
 3. **Both** — uploader plus exhibition AI generation. When a home worker is configured, generation and vision run there; the Mac only uploads, caches, displays and archives. Without a worker configured, the existing local model path remains available.
 
-Options 2 and 3 remember the selected OneDrive archive folder in private launcher preferences outside the repository. The folder picker appears only on first setup, when the saved folder is unavailable, or when reconfiguring. `EXHIBITION_ARCHIVE` overrides the saved choice for that launch. Option 2 reuses an existing Python environment or prepares a small uploader environment with Pillow and HEIC decoding only. Option 3 uses the existing AI setup to prepare any missing model dependencies/weights, then starts the chosen apps. Option 3 serializes model calls across both apps so they cannot perform inference simultaneously; each keeps its own feedback loop and storage. Press Ctrl+C in the launcher terminal to stop both safely. If either app exits, the other is stopped too. The uploader's visitor interface remains only the circles and Choose Photo button.
+In local mode, options 2 and 3 remember the selected OneDrive archive folder in private launcher preferences outside the repository. The folder picker appears only on first setup, when the saved folder is unavailable, or when reconfiguring. `EXHIBITION_ARCHIVE` overrides the saved choice for that launch. Option 2 reuses an existing Python environment or prepares a small uploader environment with Pillow and HEIC decoding only. Option 3 uses the existing AI setup to prepare any missing model dependencies/weights, then starts the chosen apps. Option 3 serializes model calls across both apps so they cannot perform inference simultaneously; each keeps its own feedback loop and storage. Press Ctrl+C in the launcher terminal to stop both safely. If either app exits, the other is stopped too. The uploader's visitor interface remains only the circles and Choose Photo button.
 
 For a dashboard-managed tunnel such as `artificeupload`, the launcher remembers a private token-file path and starts the connector automatically with options 2 or 3. First-time setup accepts the token using hidden terminal input; if already configured, no token prompt appears. Set `EXHIBITION_TUNNEL_TOKEN_FILE` to override the token file for one launch. For locally managed tunnels, `EXHIBITION_TUNNEL_CONFIG` can point to an existing YAML configuration instead. No login, tunnel creation or DNS changes happen automatically. Explicit command-line arguments to `Start-AI-Telephone.command` still go to the original launcher, preserving the existing demo/testing shortcuts.
 
@@ -108,7 +108,7 @@ Uploads are decoded, oriented and converted to RGB PNG at original dimensions, w
 
 Each completed frame is first saved in local work storage, then compressed into a temporary file beside its destination, fsynced, readback-hashed and atomically renamed. The archived per-frame JSON is the completion marker. Interrupted partial files are not treated as committed. A subsequent recovery overwrites the same frame paths idempotently; it never feeds archived pixels back into inference or automatically restarts a run.
 
-The archive contains:
+In remote mode, the archive is on the home PC; in local mode it is in the selected Mac folder. The archive contains:
 
 - Per anonymous run: `manifest.json`, numbered WebP and JSON pairs; recovery metadata if interrupted.
 - Rebuildable `master_dataset.csv`, `interpretations.jsonl`, `prompts.txt`, `events.jsonl` and `session.json`, refreshed after each frame.
@@ -120,12 +120,12 @@ In buffered exhibition mode, work PNGs are kept through playback and removed whe
 
 The compact exhibition archive is explicitly **not an original-app replay archive**. Original `runs/` manifests, PNGs, completion markers, hashes and replay behavior remain unchanged. Lossy WebP cannot reproduce original inference bytes; use lossless mode for normalized pixel fidelity, and preserve local sources separately if exact file-byte reproducibility is needed.
 
-OneDrive's desktop client handles cloud synchronization. A verified local write is not confirmed cloud upload. Use an existing local folder, keep it available offline, ensure free disk space, check the OneDrive app for sync errors, and verify files from another device before deleting a research copy. No Microsoft API credentials are used.
+The archive-owning computer's OneDrive desktop client handles cloud synchronization (home PC in remote mode, Mac in local mode). A verified local write is not confirmed cloud upload. Use an existing local folder, keep it available offline, ensure free disk space, check the OneDrive app for sync errors, and verify files from another device before deleting a research copy. No Microsoft API credentials are used.
 
 ## Tests and demo-day checks
 
 ```sh
-python -m unittest -v exhibition.tests.test_exhibition exhibition.tests.test_start exhibition.tests.test_settings exhibition.tests.test_vision exhibition.tests.test_buffered_remote test_app test_launch test_capture
+python -m unittest -v exhibition.tests.test_exhibition exhibition.tests.test_start exhibition.tests.test_settings exhibition.tests.test_vision exhibition.tests.test_buffered_remote exhibition.tests.test_home_archive test_app test_launch test_capture
 bash -n Start-AI-Telephone.command
 node --check exhibition/web/upload.js
 node --check exhibition/web/dashboard.js
@@ -142,4 +142,4 @@ The active exhibition runtime accepts valid photos automatically; there is no Ap
 
 Generation starts immediately in option 3 and fills a local cache without artificial holds. The original is shown after interpretation; generated frames stay hidden until a reveal press. Space in the clean exhibition display or Reveal next image in the dashboard advances exactly one available frame. Presses do not trigger inference, held/repeated presses are debounced and an empty buffer does not accumulate pending presses. The final image is held eight seconds before releasing the session. A physical button is not wired yet; the keyboard trigger is the current prototype.
 
-The Windows RTX 3060 worker and authenticated HTTPS client are implemented. Setup, network limits, startup behavior and unverified deployment steps are in [home/README.md](home/README.md). To save its private connection credentials locally, run `bash Start-AI-Telephone.command --configure-worker`. No home endpoint or credentials are configured yet; do not assume generation is already remote.
+The Windows RTX 3060 worker and authenticated HTTPS client are implemented. In remote mode the PC also owns post-inference WebP/research archival and its OneDrive desktop client performs cloud uploads. Its archive folder is selected and remembered on Windows; the Mac uses only local playback/metadata caches outside OneDrive. Setup, network limits, startup behavior and unverified deployment steps are in [home/README.md](home/README.md). To save its private connection credentials locally, run `bash Start-AI-Telephone.command --configure-worker`. No home endpoint or credentials are configured yet; do not assume generation is already remote.

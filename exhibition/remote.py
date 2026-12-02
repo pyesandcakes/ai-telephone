@@ -33,6 +33,8 @@ class RemoteModels:
         self.opener=urllib.request.build_opener(NoRedirect())
         self.last_vision_options=None
         self.job_id=''
+        self.remote_archive_enabled=False
+        self.last_archive_receipt=None
 
     def request(self, route, body=None, kind='application/json', timeout=900):
         if body is not None and len(body)>90*1024*1024:
@@ -64,7 +66,10 @@ class RemoteModels:
                 time.sleep(.5)
 
     def remote_metadata(self):
-        return json.loads(self.request('/health',timeout=15))
+        data=json.loads(self.request('/health',timeout=15))
+        self.remote_archive_enabled=bool(data.get('archive_configured'))
+        self.archive_path=data.get('archive_path')
+        return data
 
     def generate(self,prompt,destination,settings,seed,log_path):
         data=json.dumps({'prompt':prompt,'settings':settings,'seed':seed}).encode()
@@ -75,14 +80,28 @@ class RemoteModels:
     def describe(self,png_bytes,settings,seed):
         # Image bytes and a fixed settings header only; generation prompt/history never reach vision.
         import base64
-        options=base64.b64encode(json.dumps({'settings':settings,'seed':seed}).encode()).decode()
+        data={'settings':settings,'seed':seed}
+        if self.remote_archive_enabled:
+            data['frame_context']=self.frame_context
+        options=base64.b64encode(json.dumps(data).encode()).decode()
         self.headers['X-Vision-Settings']=options
         try:
             result=json.loads(self.request('/describe',png_bytes,'image/png'))
         finally:
             self.headers.pop('X-Vision-Settings',None)
         self.last_vision_options=result['vision_options']
+        self.last_archive_receipt=result.get('archive_receipt')
+        if self.remote_archive_enabled and not self.last_archive_receipt:
+            raise ValueError('Home worker did not confirm an archival write; source retained')
         return result['caption']
+
+    def verify_archive(self,job_id,iteration):
+        data=json.dumps({'job_id':job_id,'iteration':iteration}).encode()
+        return json.loads(self.request('/verify-archive',data))
+
+    def record_interactions(self,job_id,raw,status):
+        data=json.dumps({'job_id':job_id,'events':raw.decode(),'status':status}).encode()
+        return json.loads(self.request('/interactions',data))
 
 
 def configure():

@@ -46,19 +46,29 @@ class Bridge:
                 raw = pending.read_bytes()
             if stop.is_set():
                 break
+            if getattr(self.adapter,'remote_archive_enabled',False):
+                self.adapter.frame_context={'job':{k:job[k] for k in ('id','submitted','consent','consent_source','consent_time','iterations','upload_bytes') if k in job},
+                                            'iteration':iteration,'input':prompt,'source':'upload' if iteration == 1 else 'generated',
+                                            'seconds_before_vision':round(time.monotonic()-started,3)}
             caption = self.adapter.describe(raw, settings, seed)
             record = {'iteration': iteration, 'time': now(), 'seed': seed,
                       'source': 'upload' if iteration == 1 else 'generated',
                       'input': prompt, 'caption': caption,
                       'inference_sha256': __import__('hashlib').sha256(raw).hexdigest(),
                       'vision_options': getattr(self.adapter, 'last_vision_options', None), 'seconds': round(time.monotonic()-started, 3)}
+            receipt = getattr(self.adapter,'last_archive_receipt',None)
+            if receipt:
+                record = {**receipt,'mac_roundtrip_seconds':round(time.monotonic()-started,3)}
             # Durable recovery source before attempting the configurable archive drive.
             from .archive import atomic
             atomic(work / f'{iteration:06d}.png', raw)
             write_json(work / f'{iteration:06d}.json', record)
-            archive_frame(self.config, archive, raw, record)
-            from .research import export
-            export(self.config)
+            if receipt:
+                write_json(archive / f'{iteration:06d}.json',record)
+            else:
+                archive_frame(self.config, archive, raw, record)
+                from .research import export
+                export(self.config)
             publish(raw, record)
             pending.unlink(missing_ok=True)
             prompt = caption

@@ -96,6 +96,12 @@ def main():
             from .remote import RemoteModels
             args.remote_adapter = RemoteModels(args.worker_config)
             info = args.remote_adapter.remote_metadata()
+            if not info.get('archive_configured'):
+                raise RuntimeError('Choose the OneDrive archive folder on the Windows worker before remote testing')
+            config.archive=Path.home() / 'Library/Application Support/AI-Telephone-DisplayMetadata'
+            config.archive.mkdir(parents=True,exist_ok=True)
+            config.archive_display_path=info['archive_path']+' (home PC)'
+            config.home_archive=True
             print('Home worker connected: ' + str(info.get('gpu', 'remote inference')), flush=True)
             if not args.check:
                 serve(config, args)

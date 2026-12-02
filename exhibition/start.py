@@ -104,14 +104,15 @@ def uploader_python():
 def run(selection):
     if selection == '1':
         return subprocess.call([sys.executable, str(BASE / 'launch.py')], cwd=BASE)
-    archive = archive_folder()
+    from . import settings
+    worker_config = settings.load().get('worker_config')
+    archive = str(Path.home() / 'Library/Application Support/AI-Telephone-DisplayMetadata') if worker_config else archive_folder()
     if not archive:
         print('Archive folder selection cancelled. Nothing was started.', flush=True)
         return 0
     from .settings import tunnel_arguments
     tunnel = tunnel_arguments()
-    from .settings import load
-    worker_config = load().get('worker_config') if selection == '3' else None
+    worker_config = worker_config if selection == '3' else None
     if selection == '2' or worker_config:
         python = uploader_python()
     else:

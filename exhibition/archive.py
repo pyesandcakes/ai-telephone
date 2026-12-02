@@ -24,15 +24,23 @@ def atomic(path, data):
         if digest(Path(name).read_bytes()) != digest(data):
             raise OSError('Archive verification failed')
         os.replace(name, path)
-        directory = os.open(path.parent, os.O_RDONLY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        sync_directory(path.parent)
         if digest(path.read_bytes()) != digest(data):
             raise OSError('Archive readback failed')
     finally:
         Path(name).unlink(missing_ok=True)
+
+
+def sync_directory(path):
+    # Windows does not support POSIX directory handles through os.open.
+    # File flush/fsync, atomic replace and post-replace readback remain required on both.
+    if os.name == 'nt':
+        return
+    directory = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 def write_json(path, data):

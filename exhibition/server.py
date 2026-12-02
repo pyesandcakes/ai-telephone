@@ -84,10 +84,10 @@ def handler_for(manager, private=False):
                                           'session': manager.jobs.get(manager.session_id) if manager.session_id else None, 'auto_accept': manager.config.auto_accept,
                                           'iterations': manager.config.iterations, 'processing_enabled': manager.processing_enabled,
                                           'submissions': len(manager.jobs), 'generated_images': sum(r['source'] == 'generated' for r in records),
-                                          'archive_bytes': archive_bytes, 'archive_status': archive_status, 'runtime_error': manager.runtime_error, 'gateway': 'listening on 127.0.0.1:8780', 'archived_frames': len(records),
+                                          'archive_bytes': sum(r.get('archive_bytes',0) for r in records) if getattr(manager.config,'home_archive',False) else archive_bytes, 'archive_status': 'home PC configured; cloud sync not verified' if getattr(manager.config,'home_archive',False) else archive_status, 'runtime_error': manager.runtime_error, 'gateway': 'listening on 127.0.0.1:8780', 'archived_frames': len(records),
                                           'current_iteration': manager.frame[1]['iteration'] if manager.frame else 0,
                                           'free_bytes': shutil.disk_usage(manager.config.work).free,
-                                          'archive': str(manager.config.archive), 'cloud_sync': 'not verified'})
+                                          'archive': getattr(manager.config,'archive_display_path',str(manager.config.archive)), 'cloud_sync': 'not verified'})
             if private and path.startswith('/preview/'):
                 jid = path.removeprefix('/preview/')
                 with manager.lock:
