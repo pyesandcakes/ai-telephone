@@ -175,3 +175,40 @@ The stale "Ending this turn…" action notice now clears when the refreshed dash
 Full suite: 140 Python tests passed in 37.668 seconds. Coverage includes an actual MPO primary frame with orientation/private EXIF, byte-for-byte normalized visible pixels, an actual 8064x6048 JPEG accepted without resizing, separate format/resolution rejection, and real HTTP MPO intake with source metadata. Existing HEIC, pixel/storage/byte limits, concurrent reservations, archive/hash/recovery, remote/private access, offline display, launcher and original application regressions passed. All three JavaScript harnesses and syntax/whitespace checks passed. Mac and Windows ZIPs rebuilt and checked against the changed sources; no credentials/cache/model environments included.
 
 The currently running Windows host has not been replaced by this Mac-side patch. Update its source and restart the existing host after the current turn finishes, retaining AppData settings/keys/NFC URL/model environment/archives. No DNS/Access modification is required. Actual retry of the user's original failed phone photo remains a live Windows check. A screenshot/smaller ordinary JPEG is a temporary test input, not a reconstruction of the original upload.
+
+## Operator progress and HDMI full-screen controls — 2026-12-02
+
+Added a current-turn preparation meter using completed ready frames divided by the
+turn's snapshotted iteration count, including the original interpretation. It is
+completion-based, not a time estimate or per-diffusion-step percentage. The thin
+client now preserves the PC ready count separately from downloaded cache frames;
+reveal availability still depends on the verified local cache. Disconnected state
+labels the percentage as last reported. Tests cover 100%, 3/6=50%, a Mac with only
+one of three prepared frames downloaded, and hiding the meter without an active
+visitor. The existing PC dashboard payload already supplies the necessary counts.
+
+All image/text/combined routes include a native Fullscreen API control with F to
+toggle, Esc/native-change synchronization, WebKit compatibility, rejected/API-
+unavailable fallback text, idle toolbar/cursor hiding and unchanged Space reveal.
+Fullscreen layout constrains image/caption regions to the viewport. The full-screen
+script is allowed on private PC and local Mac display routes, not the public gateway.
+No inference settings, canonical pixels, replay/hash logic, queue or archive behavior
+changed. The full-screen action requires a gesture in each display window.
+
+Full Python regression suite: 141 tests passed in 38.309 seconds. Dashboard,
+fullscreen, invitation and upload JavaScript harnesses passed. The fullscreen
+harness covers native/WebKit entry and exit, browser Esc state changes, held F and
+modifier handling, idle controls, Space preservation and unsupported/rejected API
+fallbacks. Syntax and whitespace checks passed.
+
+An isolated fake host preview visibly showed Preparation 50% / 3 of 6 in the browser.
+Image-only, text-only and combined pages exposed the full-screen control with their
+correct content. The embedded browser denied native full screen and displayed the
+intended fallback; native physical HDMI/browser full-screen entry remains a manual
+check. Test tabs and the isolated preview server were closed. The user's live host,
+visitor session, credentials and Cloudflare setup were not altered.
+
+Source packages were built separately under /private/tmp/ai-telephone-progress,
+leaving the user's existing deletion of downloads/AI-Telephone-Windows.zip and
+unrelated .DS_Store change untouched. Applying source files and restarting the
+running Mac/PC instances is still needed for those processes to load this update.

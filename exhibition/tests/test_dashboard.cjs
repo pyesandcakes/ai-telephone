@@ -1,17 +1,20 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../web/dashboard.js'),'utf8');
 (async()=>{
- const elements={};for(const id of ['unlock','control-key','present','image-screen','text-screen','reveal','end','pause','resume','set','iterations','health','turn-state','turn-help','notice','jobs','live','caption'])elements[id]={dataset:{},value:'',replaceChildren(){},append(){}};
+ const elements={};for(const id of ['unlock','control-key','present','image-screen','text-screen','reveal','end','pause','resume','set','iterations','health','turn-state','turn-help','notice','jobs','live','caption','generation-progress','generation-meter','generation-label','generation-detail'])elements[id]={dataset:{},value:'',replaceChildren(){},append(){}};
  const requests=[],store=new Map(),session='a'.repeat(32);
+ let dashboard={session:{id:session,status:'completed',revealed:1,ready_frames:3},iterations:3,jobs:[],paused:false,processing_enabled:true,free_bytes:1000,archive_bytes:0};
  const fetch=async(url,options={})=>{
   requests.push({url,options});let data={};
-  if(url==='/api/dashboard')data={session:{id:session,status:'completed',revealed:1,ready_frames:3},iterations:3,jobs:[],paused:false,processing_enabled:true,free_bytes:1000,archive_bytes:0};
+  if(url==='/api/dashboard')data=dashboard;
   if(url==='/api/display-action')data={accepted:true,already_applied:false};
   return {ok:true,headers:{get:()=> 'application/json'},json:async()=>data};
  };
  vm.runInNewContext(source,{document:{getElementById:id=>elements[id],addEventListener(){}},location:{hash:'',pathname:'/'},history:{replaceState(){}},sessionStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},URLSearchParams,fetch,setTimeout(){},window:{open(){}},URL:{}});
  assert.equal(elements.unlock.hidden,false);assert.equal(requests.length,0);
  elements['control-key'].value='private-control-key';await elements.unlock.onsubmit({preventDefault(){}});
+ assert.equal(elements['generation-meter'].value,100);
+ assert.equal(elements['generation-progress'].hidden,false);
  assert.equal(elements.unlock.hidden,true);assert.equal(elements['control-key'].value,'');
  assert.equal(elements.iterations.value,3);assert.equal(elements.resume.hidden,true);assert.equal(elements.pause.hidden,false);
  await elements.reveal.onclick();
@@ -19,5 +22,14 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../web/dashboa
  assert.deepEqual(JSON.parse(request.options.body),{action:'reveal',session,iteration:2});
  assert.equal(elements.notice.textContent,'Image revealed.');
  assert.equal(request.options.headers.Authorization,'Bearer private-control-key');
+ dashboard={...dashboard,session:{id:session,status:'processing',revealed:1,ready_frames:1,generation_ready_frames:3,cached_frames:1,iterations:6},display_client:true,display_connected:true};
+ await elements.unlock.onsubmit({preventDefault(){}});
+ assert.equal(elements['generation-meter'].value,50,'generation uses PC completion, not Mac downloads');
+ assert.match(elements['generation-label'].textContent,/3 of 6/);
+ assert.match(elements['generation-detail'].textContent,/1 downloaded/);
+ dashboard.display_connected=false;await elements.unlock.onsubmit({preventDefault(){}});
+ assert.match(elements['generation-detail'].textContent,/Last reported/);
+ dashboard.session=null;await elements.unlock.onsubmit({preventDefault(){}});
+ assert.equal(elements['generation-progress'].hidden,true);
  console.log('Passed: private browser unlocking, authenticated requests, simplified controls and session-guarded remote reveal.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

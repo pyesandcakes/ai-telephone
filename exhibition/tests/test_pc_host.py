@@ -122,4 +122,25 @@ class PCHostTests(unittest.TestCase):
             with patch.object(self.cache.remote.opener,'open',side_effect=error):
                 with self.assertRaisesRegex(ValueError,expected):self.cache.remote.request('/api/host-info',timeout=2)
 
+    def test_operator_progress_distinguishes_pc_completion_from_mac_cache(self):
+        jid=self.upload();self.cache.sync_once()
+        with self.cache.lock:
+            self.cache.state['frames']={key:value for key,value in self.cache.state['frames'].items() if key=='1'}
+        server=BoundedServer(('127.0.0.1',0),client_handler(self.cache,'local-token'))
+        import threading
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        base='http://127.0.0.1:'+str(server.server_port)
+        try:
+            request=urllib.request.Request(base+'/api/dashboard',headers={'Authorization':'Bearer local-token'})
+            with urllib.request.urlopen(request) as response:data=json.load(response)
+            self.assertEqual(data['session']['generation_ready_frames'],3)
+            self.assertEqual(data['session']['cached_frames'],1)
+            self.assertEqual(data['session']['iterations'],3)
+            self.assertEqual(data['session']['ready_frames'],1,'reveal must still wait for downloaded images')
+            with urllib.request.urlopen(base+'/fullscreen.js') as response:self.assertIn(b'requestFullscreen',response.read())
+            with urllib.request.urlopen(self.private+'/fullscreen.js') as response:self.assertIn(b'requestFullscreen',response.read())
+            with self.assertRaises(urllib.error.HTTPError) as error:urllib.request.urlopen(self.public+'/fullscreen.js')
+            self.assertEqual(error.exception.code,404)
+        finally:server.shutdown();server.server_close();thread.join()
+
 if __name__=='__main__':unittest.main()

@@ -111,7 +111,7 @@ def handler_for(manager, private=False):
             if not private:
                 static['/unlock.js'] = 'unlock.js'
             if private:
-                static.update({'/display':'display.html','/image':'display.html','/text':'display.html','/combined':'display.html','/display.js':'display.js'})
+                static.update({'/display':'display.html','/image':'display.html','/text':'display.html','/combined':'display.html','/display.js':'display.js','/fullscreen.js':'fullscreen.js'})
             if path in static:
                 p = WEB / static[path]
                 return self.send(200, p.read_bytes(), mimetypes.guess_type(p.name)[0] or 'text/plain')

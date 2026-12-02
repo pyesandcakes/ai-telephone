@@ -127,7 +127,7 @@ def handler_for(cache,token):
         def admin(self):return secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+token)
         def do_GET(self):
             path=urlparse(self.path).path
-            static={'/':'dashboard.html','/display':'display.html','/image':'display.html','/text':'display.html','/combined':'display.html','/client.js':'dashboard.js','/display.js':'display.js','/style.css':'style.css'}
+            static={'/':'dashboard.html','/display':'display.html','/image':'display.html','/text':'display.html','/combined':'display.html','/client.js':'dashboard.js','/display.js':'display.js','/fullscreen.js':'fullscreen.js','/style.css':'style.css'}
             if path in static:
                 file=WEB/static[path];kind='text/html' if file.suffix=='.html' else 'text/css' if file.suffix=='.css' else 'text/javascript'
                 return self.send(200,file.read_bytes(),kind)
@@ -140,7 +140,7 @@ def handler_for(cache,token):
                     with cache.lock:
                         data=dict(cache.dashboard)
                         session=dict(data.get('session') or {}) if cache.state['session'] else None
-                        if session is not None:session.update(id=cache.state['session'],revealed=cache.state['revealed'],ready_frames=len(cache.state['frames']))
+                        if session is not None:session.update(id=cache.state['session'],revealed=cache.state['revealed'],generation_ready_frames=session.get('ready_frames',0),cached_frames=len(cache.state['frames']),ready_frames=len(cache.state['frames']))
                         data.update(session=session,auto_accept=True,runtime_error=cache.error,display_client=True,display_connected=cache.online)
                         return self.send(200,data)
                 self.send(404,{'error':'Not found'})

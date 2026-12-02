@@ -216,3 +216,26 @@ change phone acceptance: update the Windows source files and restart its existin
 host after the active turn finishes. Keep the existing AppData preferences, keys,
 NFC invitation, model environment and OneDrive archive. No DNS/Access change is
 required for this compatibility update.
+
+### Preparation percentage and HDMI full screen
+
+The operator dashboard shows the percentage of completed, prepared images in the
+current sequence. Three ready out of six is 50%; this includes the original photo's
+interpretation and does not estimate progress inside an unfinished model call. On
+the Mac the PC's completion count is kept separate from the number downloaded into
+the local playback cache. Offline progress is marked as the last reported value;
+Space still waits for the next image to be verified and cached.
+
+Each image/text/combined page now has a **Full screen** button. Move its window onto
+the intended HDMI screen, then click Full screen or press **F**. Press **Esc** to
+leave, or use F/the exit button. Full screen must be activated separately in each
+window through a user gesture. Controls and cursor hide after 3.5 seconds of idle
+time; mouse movement brings them back. Space continues revealing images without
+bringing up the toolbar. If the browser denies the Fullscreen API, the page asks
+you to use the browser's own full-screen menu. The embedded preview browser may
+not support it; use the normal browser for HDMI.
+
+Restart the Mac display client (launcher option 3) and reload its pages after this
+update so the new script route is available. For the Cloudflare operator/display
+pages, update the Windows source and restart the PC host as well. Existing keys,
+NFC URL, model environment and archives remain unchanged.

@@ -32,6 +32,17 @@ async function refresh(){
  $('health').textContent=`${d.processing_enabled?'AI processing enabled':'Upload only — AI processing off; queued photos wait for option 3'} · ${d.paused?'Intake paused':d.session?'Visitor turn reserved':d.uploading?'Receiving photo':'Ready for next visitor'} · ${d.submissions} submissions · ${d.generated_images} generated images · Frame ${d.current_iteration} · ${(d.archive_bytes/1024**2).toFixed(1)} MB archived · ${(d.free_bytes/1024**3).toFixed(1)} GB free · Archive: ${d.archive} (${d.archive_status}) · Upload gateway: ${d.gateway} · OneDrive cloud sync: ${d.cloud_sync}`;
  if(d.display_client) $('health').textContent=`Mac display and button only · ${d.display_connected?'Connected to PC':'PC unavailable; cached playback only'} · Generation and OneDrive archive are on the PC`;
  const job=d.session;if(!job&&lastAction==='end'){lastAction=null;$('notice').textContent='';}remoteControl=!d.display_client;currentSession=job&&job.id;currentRevealed=job&&job.revealed||0;
+ $('generation-progress').hidden=!job;
+ if(job){
+  const total=Math.max(1,Number(job.iterations||d.iterations||1));
+  const prepared=Math.max(0,Math.min(total,Number(job.generation_ready_frames??job.ready_frames??0)));
+  const percent=Math.floor(prepared/total*100);
+  $('generation-meter').value=percent;
+  $('generation-label').textContent=`Preparation ${percent}% · ${prepared} of ${total} images ready`;
+  const stopped=['error','interrupted','stopped','cancelled','recovered'].includes(job.status);
+  $('generation-detail').textContent=(d.display_client&&!d.display_connected?'Connection lost · Last reported progress. ':stopped?'Preparation stopped. ':prepared===total?'All images prepared. ':'Updates when each image finishes processing. ')+
+    'Includes the original photo.'+(d.display_client?` ${job.cached_frames??job.ready_frames??0} downloaded to this Mac.`:'');
+ }
  if(!$('iterations').dataset.loaded){$('iterations').value=d.iterations;$('iterations').dataset.loaded='true';}
  $('pause').hidden=!!d.paused;$('resume').hidden=!d.paused;$('end').disabled=!job&&!d.uploading;
  $('turn-state').textContent=job?['error','interrupted'].includes(job.status)?'This turn needs attention':job.close_requested?'Ending turn safely…':`${job.status==='completed'?'Ready to play':'Preparing images'} · ${job.ready_frames||0} ready · ${job.revealed||0} shown`:d.uploading?'Receiving a photo…':d.paused?'Intake paused':d.display_client&&!d.display_connected?'PC disconnected · Waiting to reconnect':'Ready for the next visitor';
