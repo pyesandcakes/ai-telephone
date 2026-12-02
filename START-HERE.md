@@ -4,7 +4,13 @@ Download the ZIP for your operating system and **extract it first**. Keep the
 entire extracted `AI-Telephone` folder together. Do not launch files from inside
 the ZIP preview.
 
-**Mac:** double-click `Start-AI-Telephone.command`.
+**Mac:** double-click `Start-AI-Telephone.command`, then choose:
+
+1. **AI Telephone only**
+2. **Exhibition uploader only**
+3. **Both**
+
+For options 2 and 3, choose the local OneDrive archive folder when prompted. Keep the launcher terminal open; Ctrl+C stops the selected apps safely. See [the exhibition guide](exhibition/README.md) for physical consent, tunnel setup and uploader details.
 
 **Windows:** double-click `Start-AI-Telephone.cmd`.
 

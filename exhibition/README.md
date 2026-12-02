@@ -18,7 +18,17 @@ This original setup command installs dependencies and downloads missing models. 
 
 Use `.runtime/darwin-x86_64/bin/python` on Intel, or `.venv-mac/bin/python` for the older environment. Do not copy virtual environments between checkouts.
 
-Double-click `Start-Exhibition.command`. Choose an existing local OneDrive archive folder when prompted. Keep work storage outside OneDrive; default: `~/Library/Application Support/AI-Telephone-Exhibition`. The launcher starts a loopback Ollama service if needed and stops only the service it started. It never downloads models. Missing models produce a setup error. Already running Ollama is left running.
+Double-click the existing `Start-AI-Telephone.command`. It offers:
+
+1. **AI Telephone only** — the original application.
+2. **Exhibition uploader only** — the exhibition upload gateway, moderation dashboard and local exhibition inference pipeline.
+3. **Both** — original AI Telephone controls plus the exhibition uploader/dashboard.
+
+Options 2 and 3 ask for the OneDrive archive folder (or use `EXHIBITION_ARCHIVE`), reuse the existing setup to prepare any missing dependencies/models, then launch the chosen apps. Option 3 serializes model calls across both apps so they cannot perform inference simultaneously; each keeps its own feedback loop and storage. Press Ctrl+C in the launcher terminal to stop both safely. If either app exits, the other is stopped too. The uploader's visitor interface remains only the circles and Choose Photo button.
+
+Set `EXHIBITION_TUNNEL_CONFIG` to your already configured tunnel YAML file to start that tunnel with options 2 or 3. No login, tunnel creation or DNS changes happen automatically. Explicit command-line arguments to `Start-AI-Telephone.command` still go to the original launcher, preserving the existing demo/testing shortcuts.
+
+Choose an existing local OneDrive archive folder when prompted. Keep work storage outside OneDrive; default: `~/Library/Application Support/AI-Telephone-Exhibition`. The menu uses the original setup workflow, which can download missing dependencies/models and starts Ollama if needed. The direct `python -m exhibition.launch` command starts a loopback Ollama service if needed, stops only the service it started, and requires models to be prepared already. Already running Ollama is left running.
 
 For repeatable configuration, export `EXHIBITION_ARCHIVE` or launch explicitly with the prepared environment:
 
@@ -103,8 +113,8 @@ OneDrive's desktop client handles cloud synchronization. A verified local write 
 ## Tests and demo-day checks
 
 ```sh
-python -m unittest -v exhibition.tests.test_exhibition test_app test_launch test_capture
-bash -n Start-Exhibition.command
+python -m unittest -v exhibition.tests.test_exhibition exhibition.tests.test_start test_app test_launch test_capture
+bash -n Start-AI-Telephone.command
 node --check exhibition/web/upload.js
 node --check exhibition/web/dashboard.js
 ```

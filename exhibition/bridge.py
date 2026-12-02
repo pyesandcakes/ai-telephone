@@ -7,7 +7,11 @@ from .archive import archive_frame, write_json
 class Bridge:
     def __init__(self, config, adapter=None):
         self.config = config
-        self.adapter = adapter or LocalModels()
+        if adapter is not None:
+            self.adapter = adapter
+        else:
+            from .inference_lock import local_models
+            self.adapter = local_models()
 
     def run(self, job, stop, publish):
         work = self.config.work / job['id']
@@ -16,7 +20,7 @@ class Bridge:
         manifest = {**job, 'settings': settings, 'vision_instruction': VISION_INSTRUCTION,
                     'provenance': 'Local model inference', 'format': 'exhibition-archive-v1',
                     'replay_compatible': False, 'cloud_sync': 'not verified'}
-        if type(self.adapter) is LocalModels:
+        if isinstance(self.adapter, LocalModels):
             from prepare import environment
             manifest['environment'] = environment()
         else:

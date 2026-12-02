@@ -1,0 +1,118 @@
+"""Three-choice desktop launcher. Standard library only until setup is complete."""
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent.parent
+
+
+def choose():
+    print("\nAI Telephone\n\n  1. AI Telephone only\n  2. Exhibition uploader only\n  3. Both\n", flush=True)
+    while True:
+        try:
+            selection = input('Choose 1, 2 or 3: ').strip()
+        except EOFError:
+            return None
+        if selection in ('1', '2', '3'):
+            return selection
+        print('Please enter 1, 2 or 3.', flush=True)
+
+
+def archive_folder():
+    existing = os.environ.get('EXHIBITION_ARCHIVE')
+    if existing:
+        return existing
+    result = subprocess.run(['/usr/bin/osascript', '-e',
+        'POSIX path of (choose folder with prompt "Choose the local OneDrive exhibition archive folder")'],
+        capture_output=True, text=True)
+    if result.returncode:
+        return None
+    return result.stdout.strip() or None
+
+
+def supervise(commands, env):
+    children = []
+    requested_stop = False
+    def stop(*_):
+        nonlocal requested_stop
+        requested_stop = True
+    previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM)}
+    result = 0
+    try:
+        for command in commands:
+            children.append(subprocess.Popen(command, cwd=BASE, env=env, start_new_session=True))
+        print('Running. Press Ctrl+C here to stop the selected apps safely.', flush=True)
+        while not requested_stop:
+            for child in children:
+                code = child.poll()
+                if code is not None:
+                    result = code
+                    requested_stop = True
+                    if code:
+                        print('An app stopped with an error. Stopping the other selected app.', flush=True)
+                    break
+            if not requested_stop:
+                time.sleep(.25)
+    finally:
+        print('Stopping selected apps; waiting for any model call to finish…', flush=True)
+        for child in children:
+            if child.poll() is None:
+                try:
+                    child.send_signal(signal.SIGINT)
+                except ProcessLookupError:
+                    pass
+        # Do not forcibly kill model work or an archival write.
+        for child in children:
+            child.wait()
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+    return result
+
+
+def run(selection):
+    if selection == '1':
+        return subprocess.call([sys.executable, str(BASE / 'launch.py')], cwd=BASE)
+    archive = archive_folder()
+    if not archive:
+        print('Archive folder selection cancelled. Nothing was started.', flush=True)
+        return 0
+    # Reuse the existing bootstrap: install only missing packages/models, then use its environment.
+    result = subprocess.call([sys.executable, str(BASE / 'launch.py'), '--mode', 'setup'], cwd=BASE)
+    if result:
+        return result
+    from launch import choose_environment
+    python = str(choose_environment(check=True))
+    env = {**os.environ, 'EXHIBITION_ARCHIVE': archive}
+    exhibition = [python, '-m', 'exhibition.launch']
+    if os.environ.get('EXHIBITION_TUNNEL_CONFIG'):
+        exhibition += ['--tunnel-config', os.environ['EXHIBITION_TUNNEL_CONFIG']]
+    commands = [exhibition]
+    if selection == '3':
+        lock = Path.home() / 'Library/Application Support/AI-Telephone-Exhibition/inference.lock'
+        env['EXHIBITION_INFERENCE_LOCK'] = str(lock)
+        commands.insert(0, [python, '-m', 'exhibition.start', '--original-child'])
+    return supervise(commands, env)
+
+
+def main():
+    if sys.argv[1:] == ['--original-child']:
+        import app
+        from .inference_lock import CoordinatedModels
+        app.LocalModels = CoordinatedModels
+        sys.argv = ['app.py', '--demo', '--open-browser']
+        app.main()
+        return 0
+    selection = choose()
+    return run(selection) if selection else 0
+
+
+if __name__ == '__main__':
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit(130)
+    except (OSError, RuntimeError) as exc:
+        raise SystemExit('Could not launch: ' + str(exc)) from None

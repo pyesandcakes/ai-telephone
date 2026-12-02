@@ -4,6 +4,8 @@ An image becomes language. Language becomes the next image. SD-Turbo generates i
 
 ## Start here
 
+In this checkout, the Mac `Start-AI-Telephone.command` opens a three-option menu: **AI Telephone only**, **Exhibition uploader only**, or **Both**. Exhibition setup is documented in [exhibition/README.md](exhibition/README.md). Existing downloadable ZIP files have not been rebuilt for this feature; use this checkout or build a fresh package.
+
 Download the package for your computer:
 
 | Computer | Download | After extracting, double-click |
