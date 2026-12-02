@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 @dataclass
@@ -17,6 +17,7 @@ class Config:
     auto_accept: bool = False
     buffered: bool = False
     exclusive_session: bool = False
+    invite_key: str | None = field(default=None, repr=False)
     public_url: str = 'https://telephone.brulab.eu'
 
     def __post_init__(self):

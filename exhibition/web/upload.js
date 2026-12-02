@@ -4,6 +4,7 @@ let submitted = false;
 let active = null;
 let lastError = '';
 const savedKey = 'exhibition-upload';
+if(new URLSearchParams(location.hash.slice(1)).has('invite'))history.replaceState(null,'',location.pathname);
 function remember(){sessionStorage.setItem(savedKey,JSON.stringify(active));}
 function status(message, visible=false){$('status').textContent=message;$('status').classList[visible?'remove':'add']('sr-only');}
 async function get(path, options={}){

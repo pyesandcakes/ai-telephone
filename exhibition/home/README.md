@@ -8,7 +8,7 @@ This mode is implemented and tested with simulated models over loopback. The rea
 
 | Address | Route on the Windows PC | Access |
 | --- | --- | --- |
-| `telephone.brulab.eu` | `http://127.0.0.1:8780` | Public upload interface only |
+| `telephone.brulab.eu` | `http://127.0.0.1:8780` | NFC/QR invitation and signed visitor cookie; upload interface only |
 | `telephone-control.brulab.eu` | `http://127.0.0.1:8781` | Cloudflare Access email sign-in for operators / Service Auth for the Mac, plus the PC control key |
 
 Both routes can use **one tunnel connected from Windows**, such as the existing `artificeupload`. The Mac makes outgoing HTTPS requests to the protected control hostname. Do not run that same tunnel on both computers: replicas do not assign hostnames to different machines. The existing public NFC/QR URL stays unchanged.
@@ -89,6 +89,51 @@ to operate and check the installation remotely, including from a phone. Browser
 screens opened directly on the PC control hostname need live connectivity.
 
 Official reference: [Cloudflare self-hosted applications and Allow policies](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/).
+
+### Visitor NFC / QR invitation
+
+The updated PC host enables an upload-only invitation gate automatically. On its
+first run it saves a private invitation key and the full NFC URL under AppData:
+
+```text
+%LOCALAPPDATA%\AI-Telephone-Worker\nfc-url.txt
+```
+
+Open this file locally and write its **complete URL** to the NFC tag and QR code.
+Its format is `https://telephone.brulab.eu/#invite=<random-upload-invitation>`.
+The placeholder is not a working token. Keep the actual link private. The bare
+hostname shows a locked landing page and cannot access upload, health, receipt or
+claim APIs without an invitation session. On a tap, JavaScript exchanges the
+fragment for a four-hour signed, HttpOnly visitor cookie and removes the fragment
+from the address bar. The fragment is not sent in URL requests/referrers. The clean
+Choose Photo/rings page then appears automatically, without an account or approval.
+The visitor cookie never authenticates the operator API. A visitor returning within
+four hours can use the bare URL again from the same browser.
+
+The invitation is reused across restarts. Stop the host and restart with the
+following command to replace it and invalidate both the old link and old cookies:
+
+```bat
+exhibition\home\Start-Exhibition-PC.cmd --rotate-invite
+```
+
+Then rewrite the NFC tag and QR code using the new file contents. Anyone who copies
+the invitation can use it until replaced; a shared NFC link does not prove physical
+presence. Existing exclusive-turn reservations still block overlapping uploads.
+The PC launcher prints only the invitation file's location, not the secret itself.
+Keep this file and upload-invite.key outside Git, shared archives and screenshots.
+
+This is **application invitation access**, separate from Cloudflare Access. Standard
+Access service tokens require request headers, which an NFC browser URL does not
+supply. Do not put an Access service token or the operator key in the NFC tag. Keep
+the upload hostname routed through the tunnel without an Access login challenge;
+putting a Service Auth/email policy in front of this page would prevent its NFC
+exchange from running. The operator hostname remains protected by Cloudflare Access.
+If literal Access enforcement is also required for the upload origin, that needs a
+separate Worker invitation gateway plus an Access-protected origin; that additional
+Cloudflare deployment is not included or configured here.
+
+Reference: [Cloudflare service-token authentication headers](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/).
 
 ## 3. Pair the Mac once
 

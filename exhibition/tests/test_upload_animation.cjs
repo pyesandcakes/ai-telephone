@@ -11,7 +11,7 @@ async function client(claimCode=200,saved=null){
  const calls=[];
  const fetch=async(url)=>{calls.push(url);return {ok:url!='/claim-upload'||claimCode===200,json:async()=>url==='/claim-upload'?{reserved:true,error:'Installation busy'}:url==='/health'?{accepting:true}:url==='/upload-state'?{receipt}:statusResult};};
  const timers=[];
- vm.runInNewContext(source,{document:{getElementById:id=>elements[id],querySelector:()=>rings},XMLHttpRequest:Request,URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:u=>revoked.push(u)},fetch,setTimeout:f=>timers.push(f),crypto:require('node:crypto').webcrypto,Uint8Array,sessionStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)}});
+ vm.runInNewContext(source,{document:{getElementById:id=>elements[id],querySelector:()=>rings},XMLHttpRequest:Request,URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:u=>revoked.push(u)},fetch,URLSearchParams,location:{hash:'',pathname:'/'},history:{replaceState(){}},setTimeout:f=>timers.push(f),crypto:require('node:crypto').webcrypto,Uint8Array,sessionStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)}});
  if(!saved){elements.photo.files=[{name:'photo.jpg'}];await elements.photo.listeners.change();}
  await new Promise(setImmediate);
  return {elements,rings,xhr:requests[0],requests,revoked,store,calls,timers,setStatus:x=>statusResult=x,setReceipt:x=>receipt=x};

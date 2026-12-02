@@ -1,6 +1,8 @@
 """Separate route allowlists and sockets: tunnel only port 8780, never 8781."""
 import ipaddress
 import hashlib
+import hmac
+from http.cookies import SimpleCookie, CookieError
 import re
 import json
 import mimetypes
@@ -57,10 +59,57 @@ def handler_for(manager, private=False):
         def admin(self):
             return (private and ipaddress.ip_address(self.client_address[0]).is_loopback and
                     secrets.compare_digest(self.headers.get('Authorization', ''), 'Bearer '+manager.token))
+        def visitor(self):
+            key = manager.config.invite_key
+            if not key:
+                return True
+            try:
+                cookies = SimpleCookie(self.headers.get('Cookie', ''))
+                value = cookies['telephone-visitor'].value
+                expires, signature = value.split('.')
+                if not expires.isdigit() or not time.time() < int(expires) <= time.time()+14400:
+                    return False
+                expected = hmac.new(key.encode(), ('visitor:'+expires).encode(), hashlib.sha256).hexdigest()
+                return hmac.compare_digest(signature, expected)
+            except (KeyError, ValueError, TypeError, CookieError):
+                return False
+
+        def unlock(self):
+            # This invitation is scoped to the public uploader, never operator authentication.
+            key = self.headers.get('X-Invitation', '')
+            expected = manager.config.invite_key
+            with rate_lock:
+                t = time.monotonic()
+                count, start = rates.get('unlock', (0, t))
+                if t-start >= 60: count, start = 0, t
+                rates['unlock'] = (count+1, start)
+            if count >= 60:
+                return self.send(429, {'error': 'Please wait one minute and tap the NFC tag again.'})
+            if not expected or not hmac.compare_digest(key.encode(), expected.encode()):
+                return self.send(403, {'error': 'Tap the exhibition NFC tag to unlock this page.'})
+            expires = str(int(time.time())+14400)
+            signature = hmac.new(expected.encode(), ('visitor:'+expires).encode(), hashlib.sha256).hexdigest()
+            self.send_response(204)
+            # Local HTTP testing is allowed only on literal loopback hosts.
+            host = urlparse('http://'+self.headers.get('Host','')).hostname
+            secure = '' if host in ('127.0.0.1', 'localhost', '::1') else '; Secure'
+            self.send_header('Set-Cookie', 'telephone-visitor='+expires+'.'+signature+'; Path=/; Max-Age=14400; HttpOnly; SameSite=Strict'+secure)
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+
         def do_GET(self):
             path = urlparse(self.path).path
+            if not private and manager.config.invite_key and not self.visitor():
+                allowed = {'/': 'locked.html', '/unlock.js': 'unlock.js', '/style.css': 'style.css'}
+                if path in allowed:
+                    file = WEB / allowed[path]
+                    return self.send(200, file.read_bytes(), mimetypes.guess_type(file.name)[0] or 'text/plain')
+                return self.send(401, {'error': 'Tap the exhibition NFC tag to unlock uploads.'})
             static = {'/': 'dashboard.html' if private else 'upload.html', '/style.css': 'style.css',
                       '/client.js': 'dashboard.js' if private else 'upload.js'}
+            if not private:
+                static['/unlock.js'] = 'unlock.js'
             if private:
                 static.update({'/display':'display.html','/image':'display.html','/text':'display.html','/combined':'display.html','/display.js':'display.js'})
             if path in static:
@@ -143,6 +192,10 @@ def handler_for(manager, private=False):
             self.send(404, {'error': 'Not found'})
         def do_POST(self):
             path = urlparse(self.path).path
+            if not private and path == '/unlock':
+                return self.unlock()
+            if not private and not self.visitor():
+                return self.send(401, {'error': 'Tap the exhibition NFC tag to unlock uploads.'})
             if private:
                 if path not in ('/api/action','/api/display-action') or not self.admin():
                     return self.send(403, {'error': 'Private controls'})

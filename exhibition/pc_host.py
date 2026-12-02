@@ -57,6 +57,17 @@ class Host:
         for thread in self.threads:thread.join()
 
 
+def configure_invitation(config, rotate=False):
+    invitation=config.work/'upload-invite.key'
+    if rotate or not invitation.exists():
+        atomic(invitation,secrets.token_urlsafe(32).encode())
+    config.invite_key=invitation.read_text().strip()
+    if len(config.invite_key)<40:raise RuntimeError('Upload invitation key is invalid')
+    invite_url=config.work/'nfc-url.txt'
+    atomic(invite_url,(config.public_url+'/#invite='+config.invite_key+'\n').encode())
+    return invite_url
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--work',type=Path,default=Path(os.environ.get('LOCALAPPDATA',Path.home()))/'AI-Telephone-Worker')
@@ -65,10 +76,12 @@ def main():
     parser.add_argument('--lossless',action='store_true')
     parser.add_argument('--iterations',type=int,default=6)
     parser.add_argument('--configure-tunnel',action='store_true')
+    parser.add_argument('--rotate-invite',action='store_true',help='Replace the NFC invitation and invalidate visitor sessions')
     args=parser.parse_args();args.work.mkdir(parents=True,exist_ok=True)
     with instance_lock(args.work/'pc-host.lock'):
         archive=choose_archive(args.work,args.archive,args.change_archive)
         config=Config(args.work,archive,lossless=args.lossless,iterations=args.iterations,auto_accept=True,buffered=True,exclusive_session=True,display_host=True)
+        invite_url=configure_invitation(config,args.rotate_invite)
         key_file=args.work/'worker.key'
         if not key_file.exists():atomic(key_file,secrets.token_urlsafe(48).encode())
         key=key_file.read_text().strip()
@@ -97,6 +110,7 @@ def main():
                 executable=shutil.which('cloudflared')
                 if not executable:raise RuntimeError('Install cloudflared or run its existing Windows service before using automatic startup')
                 connector=subprocess.Popen([executable,'tunnel','run','--token-file',str(token_file.resolve())],env={k:v for k,v in os.environ.items() if k not in ('TUNNEL_TOKEN','TUNNEL_TOKEN_FILE')})
+            print('NFC / QR invitation URL file: '+str(invite_url)+' (keep private; use this complete URL for the tag).',flush=True)
             print('Operator dashboard: https://telephone-control.brulab.eu (configure Cloudflare Access before publishing).',flush=True)
             print('PC HOST: uploader 127.0.0.1:8780; private controls 127.0.0.1:8781.',flush=True)
             print('Archive: '+str(config.archive)+'; PC control key file: '+str(key_file),flush=True)

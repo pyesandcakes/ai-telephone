@@ -110,3 +110,70 @@ class UploadSessionTests(unittest.TestCase):
         manager.tick()
         self.assertEqual(manager.jobs[jid]['status'],'completed')
         self.assertFalse(manager.accepting())
+
+    def unlock_invitation(self, key):
+        request=urllib.request.Request(self.url+'/unlock',headers={'X-Invitation':key,'Host':'telephone.brulab.eu'},method='POST')
+        with urllib.request.urlopen(request) as response:
+            self.assertEqual(response.status,204)
+            cookie=response.headers['Set-Cookie']
+            self.assertIn('HttpOnly',cookie)
+            self.assertIn('SameSite=Strict',cookie)
+            self.assertIn('Secure',cookie)
+            return cookie.split(';')[0]
+
+    def test_invitation_locks_all_upload_routes_until_nfc_unlock(self):
+        self.config.invite_key='private-upload-only-invitation'
+        with urllib.request.urlopen(self.url) as response:
+            page=response.read()
+            self.assertIn(b'Tap the exhibition NFC',page)
+            self.assertNotIn(b'Choose Photo',page)
+            self.assertNotIn(self.config.invite_key.encode(),page)
+        for path in ('/health','/client.js','/upload-state','/status/'+'a'*32):
+            self.assertEqual(self.request(path)[0],401)
+        self.assertEqual(self.request('/claim-upload','a'*64)[0],401)
+        self.assertEqual(self.request('/upload',None,photo())[0],401)
+        cookie=self.unlock_invitation(self.config.invite_key)
+        request=urllib.request.Request(self.url,headers={'Cookie':cookie})
+        with urllib.request.urlopen(request) as response:self.assertIn(b'Choose Photo',response.read())
+        request=urllib.request.Request(self.url+'/claim-upload',headers={'Cookie':cookie,'X-Upload-Key':'a'*64},method='POST')
+        with urllib.request.urlopen(request) as response:self.assertTrue(json.load(response)['reserved'])
+        request=urllib.request.Request(self.url+'/upload',photo(),headers={'Cookie':cookie,'X-Upload-Key':'a'*64,'X-Consent':'physical-pre-entry'})
+        with urllib.request.urlopen(request) as response:self.assertEqual(response.status,201)
+
+    def test_wrong_invitation_forged_expired_and_rotated_cookies_fail(self):
+        self.config.invite_key='private-upload-only-invitation'
+        with self.assertRaises(urllib.error.HTTPError) as error:self.unlock_invitation('wrong')
+        self.assertEqual(error.exception.code,403)
+        cookie=self.unlock_invitation(self.config.invite_key)
+        def health(candidate):
+            request=urllib.request.Request(self.url+'/health',headers={'Cookie':candidate})
+            with self.assertRaises(urllib.error.HTTPError) as error:urllib.request.urlopen(request)
+            self.assertEqual(error.exception.code,401)
+        health(cookie+'forged')
+        health('telephone-visitor=1.'+'a'*64)
+        self.config.invite_key='replacement-upload-only-invitation'
+        health(cookie)
+        self.assertIsNotNone(self.unlock_invitation(self.config.invite_key))
+
+    def test_visitor_cookie_never_unlocks_operator_api(self):
+        self.config.invite_key='private-upload-only-invitation'
+        cookie=self.unlock_invitation(self.config.invite_key)
+        private=BoundedServer(('127.0.0.1',0),handler_for(self.manager,True))
+        thread=threading.Thread(target=private.serve_forever,daemon=True);thread.start()
+        try:
+            request=urllib.request.Request('http://127.0.0.1:'+str(private.server_port)+'/api/dashboard',headers={'Cookie':cookie,'X-Invitation':self.config.invite_key})
+            with self.assertRaises(urllib.error.HTTPError) as error:urllib.request.urlopen(request)
+            self.assertEqual(error.exception.code,401)
+        finally:private.shutdown();private.server_close();thread.join()
+
+    def test_pc_invitation_is_saved_reused_and_can_be_replaced(self):
+        from exhibition.pc_host import configure_invitation
+        path=configure_invitation(self.config)
+        first=self.config.invite_key
+        self.assertIn('/#invite='+first,path.read_text())
+        self.assertNotIn(first,repr(self.config))
+        configure_invitation(self.config)
+        self.assertEqual(self.config.invite_key,first)
+        configure_invitation(self.config,rotate=True)
+        self.assertNotEqual(self.config.invite_key,first)
+        self.assertNotIn(first,path.read_text())
