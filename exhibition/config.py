@@ -1,0 +1,24 @@
+from dataclasses import dataclass
+from pathlib import Path
+
+@dataclass
+class Config:
+    work: Path
+    archive: Path
+    queue_limit: int = 12
+    max_bytes: int = 30 * 1024 * 1024
+    max_pixels: int = 40_000_000
+    iterations: int = 6
+    quality: int = 92
+    lossless: bool = False
+    upload_edge: int = 2048
+    min_free_bytes: int = 512 * 1024 * 1024
+    public_url: str = 'https://telephone.brulab.eu'
+
+    def __post_init__(self):
+        self.work = Path(self.work).expanduser().resolve()
+        self.archive = Path(self.archive).expanduser().resolve()
+        if self.work == self.archive or self.work in self.archive.parents or self.archive in self.work.parents:
+            raise ValueError('Work and archive folders must be separate')
+        if not (1 <= self.iterations <= 100 and 1 <= self.queue_limit <= 100 and 1 <= self.quality <= 100 and self.upload_edge >= 0):
+            raise ValueError('Invalid exhibition limits')

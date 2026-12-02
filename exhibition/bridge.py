@@ -1,0 +1,57 @@
+"""Uses the original adapters, instruction, settings and seed progression unchanged."""
+import time
+from app import DEFAULTS, now
+from models import LocalModels, VISION_INSTRUCTION
+from .archive import archive_frame, write_json
+
+class Bridge:
+    def __init__(self, config, adapter=None):
+        self.config = config
+        self.adapter = adapter or LocalModels()
+
+    def run(self, job, stop, publish):
+        work = self.config.work / job['id']
+        archive = self.config.archive / job['id']
+        settings = {**DEFAULTS, 'limit': job['iterations']}
+        manifest = {**job, 'settings': settings, 'vision_instruction': VISION_INSTRUCTION,
+                    'provenance': 'Local model inference', 'format': 'exhibition-archive-v1',
+                    'replay_compatible': False, 'cloud_sync': 'not verified'}
+        if type(self.adapter) is LocalModels:
+            from prepare import environment
+            manifest['environment'] = environment()
+        else:
+            manifest['provenance'] = 'Injected test adapter; no verified local inference'
+        write_json(archive / 'manifest.json', manifest)
+        prompt = ''
+        for iteration in range(1, job['iterations'] + 1):
+            if stop.is_set():
+                break
+            started = time.monotonic()
+            seed = (settings['seed'] + iteration - 1) % (2**31)
+            pending = work / 'pending.png'
+            if iteration == 1:
+                raw = (work / 'input.png').read_bytes()
+            else:
+                self.adapter.generate(prompt, pending, settings, seed, work / 'worker.log')
+                raw = pending.read_bytes()
+            if stop.is_set():
+                break
+            caption = self.adapter.describe(raw, settings, seed)
+            record = {'iteration': iteration, 'time': now(), 'seed': seed,
+                      'source': 'upload' if iteration == 1 else 'generated',
+                      'input': prompt, 'caption': caption, 'seconds': round(time.monotonic()-started, 3)}
+            # Durable recovery source before attempting the configurable archive drive.
+            from .archive import atomic
+            atomic(work / f'{iteration:06d}.png', raw)
+            write_json(work / f'{iteration:06d}.json', record)
+            archive_frame(self.config, archive, raw, record)
+            from .research import export
+            export(self.config)
+            publish(raw, record)
+            pending.unlink(missing_ok=True)
+            prompt = caption
+            if iteration < job['iterations']:
+                stop.wait(settings['interval'])
+        manifest.update(status='stopped' if stop.is_set() else 'completed', ended=now())
+        write_json(archive / 'manifest.json', manifest)
+        return manifest['status']

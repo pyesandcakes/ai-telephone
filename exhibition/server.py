@@ -1,0 +1,164 @@
+"""Separate route allowlists and sockets: tunnel only port 8780, never 8781."""
+import ipaddress
+import json
+import mimetypes
+import secrets
+import threading
+import time
+from collections import OrderedDict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+WEB = Path(__file__).parent / 'web'
+
+class BoundedServer(ThreadingHTTPServer):
+    daemon_threads = True
+    def __init__(self, address, handler):
+        self.slots = threading.BoundedSemaphore(8)
+        super().__init__(address, handler)
+    def process_request(self, request, address):
+        if not self.slots.acquire(False):
+            request.close()
+            return
+        try:
+            super().process_request(request, address)
+        except Exception:
+            self.slots.release()
+            raise
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self.slots.release()
+
+
+def handler_for(manager, private=False):
+    rates = OrderedDict()
+    rate_lock = threading.Lock()
+    class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(15)
+        def log_message(self, *args):
+            pass
+        def send(self, code, body, kind='application/json'):
+            if not isinstance(body, bytes):
+                body = json.dumps(body).encode()
+            self.send_response(code)
+            for k, v in {'Content-Type': kind, 'Content-Length': str(len(body)), 'Cache-Control': 'no-store',
+                         'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+                         'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'"}.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+        def admin(self):
+            return (private and ipaddress.ip_address(self.client_address[0]).is_loopback and
+                    secrets.compare_digest(self.headers.get('Authorization', ''), 'Bearer '+manager.token))
+        def do_GET(self):
+            path = urlparse(self.path).path
+            static = {'/': 'dashboard.html' if private else 'upload.html', '/style.css': 'style.css',
+                      '/client.js': 'dashboard.js' if private else 'upload.js'}
+            if path in static:
+                p = WEB / static[path]
+                return self.send(200, p.read_bytes(), mimetypes.guess_type(p.name)[0] or 'text/plain')
+            if path == '/health':
+                with manager.lock:
+                    from .queue_manager import ACTIVE
+                    accepting = not manager.paused and sum(j['status'] in ACTIVE for j in manager.jobs.values()) < manager.config.queue_limit
+                    return self.send(200, {'accepting': accepting, 'cloud_sync': 'not verified'})
+            if private and not self.admin():
+                return self.send(401, {'error': 'Open the private control link on this Mac'})
+            if private and path == '/api/dashboard':
+                with manager.lock:
+                    import shutil
+                    try:
+                        records = [json.loads(p.read_text()) for p in manager.config.archive.glob('*/[0-9][0-9][0-9][0-9][0-9][0-9].json')]
+                        archive_bytes = sum(p.stat().st_size for p in manager.config.archive.rglob('*') if p.is_file())
+                        archive_status = 'local files available' if manager.config.archive.is_dir() else 'unavailable'
+                    except (OSError, ValueError):
+                        records, archive_bytes, archive_status = [], 0, 'unavailable or invalid metadata'
+                    return self.send(200, {'jobs': list(manager.jobs.values()), 'paused': manager.paused,
+                                          'iterations': manager.config.iterations,
+                                          'submissions': len(manager.jobs), 'generated_images': sum(r['source'] == 'generated' for r in records),
+                                          'archive_bytes': archive_bytes, 'archive_status': archive_status, 'runtime_error': manager.runtime_error, 'gateway': 'listening on 127.0.0.1:8780', 'archived_frames': len(records),
+                                          'current_iteration': manager.frame[1]['iteration'] if manager.frame else 0,
+                                          'free_bytes': shutil.disk_usage(manager.config.work).free,
+                                          'archive': str(manager.config.archive), 'cloud_sync': 'not verified'})
+            if private and path.startswith('/preview/'):
+                jid = path.removeprefix('/preview/')
+                with manager.lock:
+                    if jid in manager.jobs:
+                        p = manager.config.work / jid / 'input.png'
+                        if p.is_file():
+                            return self.send(200, p.read_bytes(), 'image/png')
+            if private and path == '/api/frame':
+                with manager.lock:
+                    return self.send(200, manager.frame[1] if manager.frame else {})
+            if private and path == '/frame.png':
+                with manager.lock:
+                    if manager.frame:
+                        return self.send(200, manager.frame[0], 'image/png')
+            if not private and path.startswith('/status/'):
+                jid = path.removeprefix('/status/')
+                with manager.lock:
+                    if jid in manager.jobs:
+                        # Receipt is an unguessable capability. No photo, metadata or errors exposed.
+                        return self.send(200, {'status': manager.jobs[jid]['status']})
+            self.send(404, {'error': 'Not found'})
+        def do_POST(self):
+            path = urlparse(self.path).path
+            if private:
+                if path != '/api/action' or not self.admin():
+                    return self.send(403, {'error': 'Private controls'})
+            elif path != '/upload':
+                return self.send(404, {'error': 'Not found'})
+            try:
+                if self.headers.get('Transfer-Encoding'):
+                    raise ValueError('Chunked requests are unsupported')
+                length = int(self.headers.get('Content-Length', '0'))
+                limit = 4096 if private else manager.config.max_bytes
+                if not 0 < length <= limit:
+                    return self.send(413, {'error': 'Photo exceeds the upload limit'})
+                if not private:
+                    # No trust in forwarded headers: bounded global origin budget plus per-peer budget.
+                    # Cloudflare traffic shares loopback; configure edge rate rules for per-visitor limits.
+                    peer = self.client_address[0]
+                    with rate_lock:
+                        t = time.monotonic()
+                        count, start = rates.get(peer, (0, t))
+                        if t-start >= 60:
+                            count, start = 0, t
+                        rates[peer] = (count+1, start)
+                        rates.move_to_end(peer)
+                        while len(rates) > 1024:
+                            rates.popitem(last=False)
+                        if count >= 30:
+                            return self.send(429, {'error': 'Too many uploads; wait one minute'})
+                chunks = []
+                remaining = length
+                deadline = time.monotonic() + 15
+                while remaining:
+                    budget = deadline - time.monotonic()
+                    if budget <= 0:
+                        raise ValueError('Upload timed out')
+                    self.connection.settimeout(budget)
+                    chunk = self.rfile.read1(min(65536, remaining))
+                    if not chunk:
+                        raise ValueError('Incomplete upload')
+                    chunks.append(chunk)
+                    remaining -= len(chunk)
+                raw = b''.join(chunks)
+                if private:
+                    data = json.loads(raw)
+                    if not isinstance(data, dict):
+                        raise ValueError('Expected an object')
+                    manager.action(data.get('action'), data.get('id'), data.get('value'))
+                    return self.send(200, {'ok': True})
+                jid = manager.submit(raw, self.headers.get('X-Consent'))
+                return self.send(201, {'receipt': jid, 'status': 'pending'})
+            except (ValueError, TypeError) as exc:
+                self.send(400, {'error': str(exc)})
+            except OSError:
+                self.send(503, {'error': 'Storage unavailable; ask the operator'})
+    return Handler

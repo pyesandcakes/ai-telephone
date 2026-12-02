@@ -1,0 +1,62 @@
+# Exhibition validation — 2 December 2026
+
+## Checkout and scope
+
+Initially implemented and tested in a separate local clone, then copied into the requested original repository at `/Users/Bruno_1/Library/CloudStorage/OneDrive-TUEindhoven/CBL/artifice/midterm/ai-telephone` on branch `feature/exhibition-mode`, based on `25f5c0f` (`Add photo uploads as an initial telephone input`). The destination was clean before copying. No original tracked application files were changed. Nothing was pushed. Only the new `exhibition/` directory and `Start-Exhibition.command` were added. Python caches and temporary test outputs were excluded.
+
+## Automated tests actually run
+
+Final command from the new checkout:
+
+```sh
+PYTHONPATH=/private/tmp/ai-telephone-exhibition-test-deps \
+'/Users/Bruno_1/Library/CloudStorage/OneDrive-TUEindhoven/CBL/artifice/midterm/ai-telephone/.venv-mac/bin/python' \
+-m unittest -q exhibition.tests.test_exhibition test_app test_launch test_capture
+```
+
+Result: **65 tests passed in 9.437 seconds**, Python 3.11.12, Pillow 11.3.0. HEIC/QR dependencies were installed into an isolated temporary folder, not into the user's existing environment. Local socket tests required running with loopback networking enabled. The source project's Python environment was reused read-only for execution.
+
+Coverage includes consent, undecodable/pixel/byte limits, disk pressure, bounded concurrent submissions, operator moderation, interrupted HTTP bodies, rate limits, public route allowlist, private bearer authentication, full-size inference inputs, archival-only resizing, generated dimensions, lossless RGB preservation, post-vision compression, prompt feedback, seed progression, EXIF orientation and metadata removal, HEIC decoding, atomic-write failure, archive corruption blocking cleanup, model failures, recovery without repeated inference, interruption state on restart, safe stop, and owned-versus-existing Ollama service lifecycle. Original app replay/hash integrity, controller privacy, launcher and capture suites all pass.
+
+Earlier attempts under system Python 3.13 failed because that environment lacked model/capture test packages and restricted local port binding. Those failures were resolved by using the supported existing Python 3.11 environment with loopback access. Mocked setup tests print download progress text; they did not download model weights.
+
+Additional successful checks: Python compilation, `bash -n Start-Exhibition.command`, and `node --check` for both browser scripts. `git diff --check` passed.
+
+## Real inference actually run
+
+Executed the opt-in `python -m exhibition.tests.smoke_real` using the existing local model environment. A synthetic 800×600 orange image was submitted, approved, described by Qwen2.5-VL 3B, converted into a new 512×512 SD-Turbo image, and described again. The pinned image revision and original adapter implementations were used on MPS. Existing weights were reused, with no download.
+
+Result: completed, two archived WebP/JSON pairs, research exports, final manifest and verified automatic work-PNG cleanup. Approximately 24 seconds from synthetic submission to cleanup. This is a wiring/performance smoke result for this simple image, not a general exhibition throughput estimate.
+
+Temporary output: `/private/var/folders/3b/zh0c6ywn0d75vcjfqcfns3gw0000gn/T/telephone-real-smoke-zu_sx5vt/archive/56e5097ea4fdff01e5bfcba50bb45d56`.
+
+## Browser and QR checks
+
+Opened the real upload page against a temporary loopback server and visually inspected it at a narrow browser viewport. The heading, animated concentric circles, consent text, checkbox and photo action were visible. HTTP upload/status behavior was exercised by automated tests. No physical iPhone/Android NFC tap, camera QR scan or native photo-picker transfer was performed.
+
+Generated `telephone-qr.png` locally using qrcode 8.2 for `https://telephone.brulab.eu`. Physical scan validation remains outstanding. HEIC support was tested using a synthetic HEIF encoding; real iPhone HDR/multiframe compatibility needs a device test.
+
+## Remaining manual setup and live checks
+
+- Prepare the Python model environment in this new checkout, or explicitly run it using a supported existing environment. The Mac launcher searches environments within its own checkout; it does not silently borrow the original checkout's environment.
+- Install the optional requirements in the chosen runtime for HEIC decoding and QR regeneration.
+- Select the real OneDrive archive folder and keep it available offline. Tests used temporary local archives. Actual OneDrive synchronization, cloud confirmation, institutional retention approval and behavior during File Provider eviction have not been tested.
+- Authenticate Cloudflare, create the named tunnel, fill in its UUID/credential path and authorize/create the DNS route for `telephone.brulab.eu`. No Cloudflare credentials were read, no tunnel was created or run, and no DNS was changed.
+- Test the public upload and route isolation from mobile data after configuring the tunnel. Configure any Cloudflare edge per-visitor rate controls manually if needed.
+- Program NFC tags, print/scan the supplied QR, test real JPEG/HEIC uploads on iPhone and Android, and rehearse operator approval on the external monitor.
+- Rehearse interrupted connectivity and forced quit with nonpersonal photos, then recover completed frames. Confirm storage availability and real cloud copies before the exhibition.
+
+The exhibition dashboard is loopback-only and separate from the original controller. Existing display pages remain untouched; exhibition images appear in the private dashboard, which can be shown on an external host monitor. Public tunnel reachability and OneDrive cloud synchronization are not inferred from local readiness.
+
+## Interface revision — physical pre-entry consent
+
+Removed all visible copy, branding and the consent checkbox from the visitor page. The idle interface contains only animated circles and the Choose Photo button. Screen-reader status remains available; visual upload progress, preview and circle state colours remain. Upload metadata now records the organizer's physical pre-entry consent workflow with a null digital consent timestamp, rather than claiming an online agreement. Existing historical records are unchanged.
+
+Validation: JavaScript syntax and diff whitespace checks passed; four targeted tests passed for consent workflow/image validation, full-resolution inference and cleanup, HTTP upload/status, and interrupted uploads. Browser accessibility inspection exposed only the Choose Photo button; screenshot inspection confirmed the circles and button. The local browser preview uses a test adapter without an inference worker.
+
+
+## Repository placement
+
+The full module, latest minimal visitor interface, tests, documentation, QR image and tunnel template are now in the original repository under `exhibition/`, with `Start-Exhibition.command` at its root. The existing `.venv-mac` can be reused by this launcher. Optional HEIC/QR packages still require installation in the runtime if desired. All existing application files remain unchanged.
+
+Validation after copying into the original repository: `.venv-mac/bin/python -m unittest -q exhibition.tests.test_exhibition test_app test_launch test_capture` completed in 9.402 seconds: 65 tests run, 64 passed and 1 skipped (optional HEIC decoder absent from that environment). HEIC had already passed with the isolated decoder during the earlier full run. All 23 transferred files were checked against the implementation copy; only these destination-placement notes differ. The original app/model/controller/test files have no changes against HEAD. Launcher shell syntax passed.
