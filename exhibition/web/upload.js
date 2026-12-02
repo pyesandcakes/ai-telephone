@@ -1,5 +1,10 @@
 const $ = id => document.getElementById(id);
 let previewURL;
+$('transfer-card').addEventListener('animationend', event => {
+  if (event.animationName !== 'send-off' && event.animationName !== 'send-off-reduced') return;
+  $('transfer-card').hidden = true;
+  if (previewURL) { URL.revokeObjectURL(previewURL); previewURL = null; }
+});
 $('choose').onclick = () => {
   $('photo').click();
 };
@@ -8,7 +13,9 @@ $('photo').addEventListener('change', () => {
   if (!file) return;
   if (previewURL) URL.revokeObjectURL(previewURL);
   previewURL = URL.createObjectURL(file);
-  $('preview').src = previewURL; $('preview').hidden = false;
+  $('transfer-card').classList.remove('sent'); $('transfer-card').hidden = false;
+  $('preview').onerror = () => { $('preview').hidden = true; };
+  $('preview').hidden = false; $('preview').src = previewURL;
   $('photo').disabled = true; $('choose').disabled = true; $('progress').hidden = false;
   $('status').textContent = 'Sending your memory…'; document.querySelector('.rings').dataset.state='sending';
   const request = new XMLHttpRequest();
@@ -22,6 +29,7 @@ $('photo').addEventListener('change', () => {
     let data; try {data=JSON.parse(request.responseText);} catch { return failed('Unexpected response. Please ask the operator.'); }
     if(request.status !== 201) return failed(data.error || 'Upload failed. Please try again.');
     document.querySelector('.rings').dataset.state='received'; $('progress').hidden=true;
+    $('transfer-card').classList.add('sent');
     $('status').textContent = "It’s in. Waiting for the operator’s approval.";
     watch(data.receipt);
   };
