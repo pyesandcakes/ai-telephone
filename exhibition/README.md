@@ -145,3 +145,33 @@ The active exhibition runtime accepts valid photos automatically; there is no Ap
 Generation starts immediately in option 3 and fills a local cache without artificial holds. The original is shown after interpretation; generated frames stay hidden until a reveal press. Space in the clean exhibition display or Reveal next image in the dashboard advances exactly one available frame. Presses do not trigger inference, held/repeated presses are debounced and an empty buffer does not accumulate pending presses. The final image is held eight seconds before releasing the session. A physical button is not wired yet; the keyboard trigger is the current prototype.
 
 The Windows RTX 3060 worker and authenticated HTTPS client are implemented. In remote mode the PC also owns post-inference WebP/research archival and its OneDrive desktop client performs cloud uploads. Its archive folder is selected and remembered on Windows; the Mac uses only local playback/metadata caches outside OneDrive. Setup, network limits, startup behavior and unverified deployment steps are in [home/README.md](home/README.md). To save its private connection credentials locally, run `bash Start-AI-Telephone.command --configure-worker`. No home endpoint or credentials are configured yet; do not assume generation is already remote.
+
+
+### Upload handoff and visitor turns (December 2 update)
+
+Opening the upload page does not reserve anything. After a visitor chooses a photo,
+the phone claims one short-lived upload reservation. Competing phones wait before
+sending their image. An abandoned reservation expires after three minutes; the
+operator can also use **End turn · Next visitor** to release a stuck reservation.
+The server allows up to two minutes to receive an image body.
+
+The progress bar stops at 95% while the server validates and saves the photo.
+Only a confirmed receipt triggers the upward animation. A lost acknowledgement
+is reconciled using a random upload identity; retries and browser reloads recover
+the same receipt instead of creating another job. Only a hash of this capability
+is stored in the job metadata. No extra inference or image changes are introduced.
+
+The phone stays with its own turn until that turn closes, then returns to Choose
+Photo. Errors appear visibly; other phones show Please wait while the turn is held.
+The operator page has three main controls: **Next image** reveals a prepared frame,
+**End turn** safely ends the visitor session, and **Pause intake** blocks new uploads
+while already accepted automatic turns continue preparing. Screen setup, images per
+turn, technical status, history and recovery are under expandable sections.
+
+To update a previously extracted Windows installation, stop its running exhibition
+launcher, replace the source files with the new Windows ZIP, then start the launcher
+again. Keep existing settings, model environments, and archive data. Settings are
+stored outside the extracted source tree; no folder or tunnel reconfiguration is
+needed just to apply this update. Do not copy the Mac's private token files to a
+public folder. Actual Windows GPU and simultaneous-phone testing through Cloudflare
+still need to be done on the installed host.

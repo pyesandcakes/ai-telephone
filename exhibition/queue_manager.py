@@ -1,4 +1,5 @@
 import io
+import hashlib
 import json
 import secrets
 import shutil
@@ -30,6 +31,8 @@ class Manager:
         self.runtime_error = None
         self.session_id = None
         self.last_press = 0
+        self.upload_lease = None
+        self.upload_lock = threading.Lock()
         self.bridge = Bridge(config, adapter) if processing_enabled else None
         for p in config.work.glob('*/job.json'):
             job = json.loads(p.read_text())
@@ -50,12 +53,66 @@ class Manager:
     def save(self, job):
         write_json(self.config.work / job['id'] / 'job.json', job)
 
-    def submit(self, raw, consent):
+    def upload_identity(self, key):
+        if not isinstance(key, str) or not re.fullmatch('[a-f0-9]{64}', key):
+            raise ValueError('Invalid upload identity. Refresh this page.')
+        return hashlib.sha256(key.encode()).hexdigest()
+
+    def upload_receipt(self, key):
+        identity = self.upload_identity(key)
+        return next((j['id'] for j in self.jobs.values() if j.get('upload_key_hash') == identity), None)
+
+    def live_lease(self):
+        if self.upload_lease and self.upload_lease['expires'] <= time.monotonic():
+            self.upload_lease = None
+        return self.upload_lease
+
+    def claim_upload(self, key):
         with self.lock:
-            if consent != 'physical-pre-entry':
-                raise ValueError('Physical pre-entry consent workflow is required')
+            receipt = self.upload_receipt(key)
+            if receipt:
+                return {'receipt': receipt}
+            identity = self.upload_identity(key)
+            lease = self.live_lease()
+            if lease and lease['identity'] == identity:
+                return {'reserved': True}
             if not self.accepting():
-                raise ValueError('Submissions are paused or the queue is full. Please try later.')
+                raise ValueError('Someone is using the installation. Please wait for the next turn.')
+            self.upload_lease = {'identity': identity, 'expires': time.monotonic()+180}
+            return {'reserved': True}
+
+    def release_upload(self, key):
+        with self.lock:
+            if isinstance(key, str) and re.fullmatch('[a-f0-9]{64}', key) and self.upload_lease and self.upload_lease['identity'] == self.upload_identity(key):
+                self.upload_lease = None
+
+    def check_upload(self, key=None):
+        # Called before reading a body, so losing phones do not transfer their photo.
+        with self.lock:
+            if key:
+                receipt = self.upload_receipt(key)
+                if receipt:
+                    return receipt
+            lease = self.live_lease()
+            if lease:
+                if not key or lease['identity'] != self.upload_identity(key):
+                    raise ValueError('Someone is uploading. Please wait for the next turn.')
+            elif not self.accepting():
+                raise ValueError('Someone is using the installation, or uploads are paused.')
+            elif key:
+                raise ValueError('Upload reservation expired. Please choose your photo again.')
+            return None
+
+    def submit(self, raw, consent, key=None):
+        # Serialise decoding without blocking health checks or operator controls.
+        with self.upload_lock:
+            with self.lock:
+                if consent != 'physical-pre-entry':
+                    raise ValueError('Physical pre-entry consent workflow is required')
+                existing = self.check_upload(key)
+                if existing:
+                    return existing
+                key_hash = self.upload_identity(key) if key else None
             if len(raw) > self.config.max_bytes or not raw:
                 raise ValueError('Choose a photo up to 30 MB')
             if shutil.disk_usage(self.config.work).free < self.config.min_free_bytes + self.config.max_pixels*8:
@@ -73,17 +130,22 @@ class Manager:
                         im.save(output, 'PNG')
             except (OSError, UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
                 raise ValueError('Cannot decode this photo. Try JPEG, PNG or WebP; HEIC needs the optional decoder.') from exc
-            jid = secrets.token_hex(16)
-            job = {'id': jid, 'submitted': now(), 'consent': CONSENT, 'consent_source': 'physical-pre-entry', 'consent_time': None,
-                   'status': 'queued' if self.config.auto_accept else 'pending',
-                   'intake': 'automatic' if self.config.auto_accept else 'operator',
-                   'session_managed': self.config.exclusive_session, 'revealed': 0, 'ready_frames': 0, 'iterations': self.config.iterations, 'upload_bytes': len(raw)}
-            atomic(self.config.work / jid / 'input.png', output.getvalue())
-            self.save(job)
-            self.jobs[jid] = job
-            if self.config.exclusive_session:
-                self.session_id = jid
-            return jid
+            with self.lock:
+                self.check_upload(key)
+                jid = secrets.token_hex(16)
+                job = {'id': jid, 'submitted': now(), 'consent': CONSENT, 'consent_source': 'physical-pre-entry', 'consent_time': None,
+                       'status': 'queued' if self.config.auto_accept else 'pending',
+                       'intake': 'automatic' if self.config.auto_accept else 'operator',
+                       'session_managed': self.config.exclusive_session, 'revealed': 0, 'ready_frames': 0, 'iterations': self.config.iterations, 'upload_bytes': len(raw)}
+                if key_hash:
+                    job['upload_key_hash'] = key_hash
+                atomic(self.config.work / jid / 'input.png', output.getvalue())
+                self.save(job)
+                self.jobs[jid] = job
+                if self.config.exclusive_session:
+                    self.session_id = jid
+                self.upload_lease = None
+                return jid
 
     def action(self, action, jid=None, value=None):
         with self.lock:
@@ -180,7 +242,7 @@ class Manager:
             self.save(job)
 
     def accepting(self):
-        return (not self.paused and not (self.config.exclusive_session and self.session_id)
+        return (not self.paused and not self.live_lease() and not (self.config.exclusive_session and self.session_id)
                 and sum(j['status'] in ACTIVE and not j.get('session_closed') for j in self.jobs.values()) < self.config.queue_limit)
 
     def restore_display(self):
@@ -280,6 +342,7 @@ class Manager:
 
     def end_session(self):
         if not self.session_id:
+            self.upload_lease = None
             return {'ended': True}
         job = self.jobs[self.session_id]
         if job['status'] == 'processing':
@@ -324,7 +387,7 @@ class Manager:
             return
         with self.lock:
             job = self.jobs.get(self.session_id) if self.config.exclusive_session else next((j for j in self.jobs.values() if j['status'] == 'queued'), None)
-            if not job or job['status'] != 'queued' or self.paused:
+            if not job or job['status'] != 'queued' or (self.paused and not self.config.auto_accept):
                 return
             job['status'] = 'processing'
             self.stop.clear()

@@ -231,7 +231,7 @@ class ExhibitionTests(unittest.TestCase):
         url=self.server()
         with self.request(url+'/upload',photo(),{'X-Consent':'physical-pre-entry'}) as r:
             self.assertEqual(r.status,201);jid=json.load(r)['receipt']
-        with self.request(url+'/status/'+jid) as r: self.assertEqual(json.load(r),{'status':'pending'})
+        with self.request(url+'/status/'+jid) as r: self.assertEqual(json.load(r),{'status':'pending','closed':False})
     def test_http_size_and_rate_limits(self):
         url=self.server();self.config.max_bytes=3
         with self.request(url+'/upload',b'1234') as r: self.assertEqual(r.status,413)

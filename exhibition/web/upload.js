@@ -1,54 +1,98 @@
 const $ = id => document.getElementById(id);
 let previewURL;
 let submitted = false;
+let active = null;
+let lastError = '';
+const savedKey = 'exhibition-upload';
+function remember(){sessionStorage.setItem(savedKey,JSON.stringify(active));}
+function status(message, visible=false){$('status').textContent=message;$('status').classList[visible?'remove':'add']('sr-only');}
+async function get(path, options={}){
+  const signal=typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(10000):undefined;
+  return fetch(path,{...options,signal});
+}
+function idle(){
+  submitted=false;active=null;sessionStorage.removeItem(savedKey);
+  $('photo').disabled=false;$('photo').value='';$('progress').hidden=true;$('progress').value=0;
+  $('choose').textContent='Choose Photo';document.querySelector('.rings').dataset.state='idle';
+}
 async function intakeState(){
-  if(submitted) return;
-  try {const r=await fetch('/health');if(r.ok){const d=await r.json();if(submitted)return;$('choose').disabled=!d.accepting;$('status').textContent=d.accepting?'Ready for a photo.':'The installation is occupied. Please wait for the next turn.';}}catch{}
+  if(submitted)return;
+  try{
+    const r=await get('/health');if(r.ok){const d=await r.json();if(submitted)return;
+      $('choose').disabled=!d.accepting;$('choose').textContent=d.accepting?(lastError?'Try another photo':'Choose Photo'):'Please wait · In use';
+      if(!lastError)status(d.accepting?'Ready for a photo.':'Please wait for the next turn.');
+    }
+  }catch{if(!submitted){$('choose').disabled=true;$('choose').textContent='Reconnecting…';}}
   setTimeout(intakeState,2000);
 }
-intakeState();
-$('transfer-card').addEventListener('animationend', event => {
-  if (event.animationName !== 'send-off' && event.animationName !== 'send-off-reduced') return;
-  $('transfer-card').hidden = true;
-  if (previewURL) { URL.revokeObjectURL(previewURL); previewURL = null; }
+function accepted(receipt){
+  active.receipt=receipt;remember();$('progress').hidden=true;
+  document.querySelector('.rings').dataset.state='received';$('choose').textContent='Photo sent';
+  $('transfer-card').classList.add('sent');status('It’s in. Watch the installation.');watch(receipt);
+}
+function failed(message){
+  const key=active&&active.key;
+  if(key)get('/release-upload',{method:'POST',headers:{'X-Upload-Key':key}}).catch(()=>{});
+  idle();lastError=message;document.querySelector('.rings').dataset.state='error';
+  status(message,true);$('choose').disabled=false;$('choose').textContent='Try another photo';setTimeout(intakeState,2000);
+}
+async function reconcile(){
+  // Never create another submission when the acknowledgement may have been lost.
+  if(!active)return;
+  $('choose').textContent='Confirming…';status('Checking whether your photo arrived.',true);
+  try{
+    const r=await get('/upload-state',{headers:{'X-Upload-Key':active.key}});
+    if(r.ok){const d=await r.json();if(d.receipt)return accepted(d.receipt);}
+    const health=await get('/health');
+    if(health.ok&&(await health.json()).accepting)return failed('The photo did not arrive. Please try again.');
+    if(Date.now()>active.expires)return failed('Could not confirm your photo. Please ask the operator before retrying.');
+  }catch{}
+  setTimeout(reconcile,2500);
+}
+$('transfer-card').addEventListener('animationend',event=>{
+  if(!['send-off','send-off-reduced'].includes(event.animationName))return;
+  $('transfer-card').hidden=true;
+  if(previewURL){URL.revokeObjectURL(previewURL);previewURL=null;}
 });
-$('choose').onclick = () => {
-  $('photo').click();
-};
-$('photo').addEventListener('change', () => {
-  const file = $('photo').files[0];
-  if (!file) return;
-  if (previewURL) URL.revokeObjectURL(previewURL);
-  previewURL = URL.createObjectURL(file);
-  $('transfer-card').classList.remove('sent'); $('transfer-card').hidden = false;
-  $('preview').onerror = () => { $('preview').hidden = true; };
-  $('preview').hidden = false; $('preview').src = previewURL;
-  submitted = true;
-  $('photo').disabled = true; $('choose').disabled = true; $('progress').hidden = false;
-  $('status').textContent = 'Sending your memory…'; document.querySelector('.rings').dataset.state='sending';
-  const request = new XMLHttpRequest();
-  request.open('POST', '/upload'); request.setRequestHeader('X-Consent', 'physical-pre-entry');
-  request.timeout = 120000;
-  request.upload.onprogress = e => { if(e.lengthComputable) $('progress').value = e.loaded/e.total*100; };
-  const failed = message => { submitted=false;setTimeout(intakeState,2000); document.querySelector('.rings').dataset.state='error'; $('status').textContent = message; $('photo').disabled = false; $('choose').disabled = false; $('photo').value=''; };
-  request.onerror = () => failed('Connection interrupted. Please try again.');
-  request.ontimeout = () => failed('The transfer timed out. Ask the operator before retrying.');
-  request.onload = () => {
-    let data; try {data=JSON.parse(request.responseText);} catch { return failed('Unexpected response. Please ask the operator.'); }
-    if(request.status !== 201) return failed(data.error || 'Upload failed. Please try again.');
-    document.querySelector('.rings').dataset.state='received'; $('progress').hidden=true;
-    $('transfer-card').classList.add('sent');
-    $('status').textContent = "It’s in. Watch the installation.";
-    watch(data.receipt);
+$('choose').onclick=()=>$('photo').click();
+$('photo').addEventListener('change',async()=>{
+  const file=$('photo').files[0];if(!file||submitted)return;
+  lastError='';submitted=true;$('photo').disabled=true;$('choose').disabled=true;$('choose').textContent='Connecting…';status('Reserving your turn.');
+  const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);
+  active={key:Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(''),expires:Date.now()+210000};remember();
+  let claim;
+  try{const r=await get('/claim-upload',{method:'POST',headers:{'X-Upload-Key':active.key}});claim=await r.json();if(!r.ok)return failed(claim.error||'Please wait for the next turn.');}
+  catch{return failed('Could not connect. Please try again.');}
+  if(claim.receipt)return accepted(claim.receipt);
+  if(previewURL)URL.revokeObjectURL(previewURL);previewURL=URL.createObjectURL(file);
+  $('transfer-card').classList.remove('sent');$('transfer-card').hidden=false;
+  $('preview').onerror=()=>{$('preview').hidden=true;};$('preview').hidden=false;$('preview').src=previewURL;
+  $('progress').value=0;$('progress').hidden=false;$('choose').textContent='Sending…';
+  document.querySelector('.rings').dataset.state='sending';status('Sending your photo.');
+  const request=new XMLHttpRequest();request.open('POST','/upload');
+  request.setRequestHeader('X-Consent','physical-pre-entry');request.setRequestHeader('X-Upload-Key',active.key);request.timeout=180000;
+  request.upload.onprogress=e=>{if(e.lengthComputable){$('progress').value=Math.min(95,e.loaded/e.total*95);if(e.loaded===e.total){$('choose').textContent='Finishing…';status('Photo transferred. Waiting for confirmation.');}}};
+  request.onerror=reconcile;request.ontimeout=reconcile;
+  request.onload=()=>{
+    let data;try{data=JSON.parse(request.responseText);}catch{return reconcile();}
+    if(request.status===201&&data.receipt)return accepted(data.receipt);
+    // Only definitive client errors are safe to retry immediately.
+    if(request.status>=400&&request.status<500)return failed(data.error||'Please try another photo.');
+    reconcile();
   };
   request.send(file);
 });
-async function watch(receipt) {
-  const labels = {pending:'It’s in. Preparing your turn.',queued:'You’re in the queue. Watch the installation.',processing:'Your memory is being reimagined. Watch the installation.',completed:'Your images are ready at the installation.',stopped:'Your turn has finished. Thank you.',rejected:'This photo wasn’t selected. Please speak to the operator.',interrupted:'The installation was interrupted. The operator will help.',error:'The installation needs attention. Please ask the operator.',recovered:'Your completed images have been recovered.'};
-  try {
-    const response = await fetch('/status/'+receipt);
-    if(!response.ok) throw Error();
-    const data = await response.json(); $('status').textContent=labels[data.status] || 'Please ask the operator.';
-    if(['pending','queued','processing'].includes(data.status)) setTimeout(()=>watch(receipt),2500);
-  } catch { $('status').textContent='Connection lost. Your photo may already be queued; ask the operator.'; }
+async function watch(receipt){
+  if(!active||active.receipt!==receipt)return;
+  try{
+    const r=await get('/status/'+receipt);if(!r.ok)throw Error();const d=await r.json();
+    if(d.closed){lastError='';idle();$('transfer-card').hidden=true;status('Ready for a new turn.');intakeState();return;}
+    const needsHelp=['error','interrupted','rejected','cancelled','stopped'].includes(d.status);
+    $('choose').textContent=needsHelp?'Ask the operator':d.status==='completed'?'Your turn · Press the button':'Photo sent · Preparing…';
+    status(needsHelp?'Please ask the operator to end or recover this turn.':'Photo accepted. Watch the installation.',needsHelp);
+  }catch{$('choose').textContent='Photo sent · Reconnecting…';}
+  setTimeout(()=>watch(receipt),2500);
 }
+try{active=JSON.parse(sessionStorage.getItem(savedKey));}catch{sessionStorage.removeItem(savedKey);}
+if(active&&active.key){submitted=true;$('choose').disabled=true;$('photo').disabled=true;if(active.receipt)watch(active.receipt);else reconcile();}
+else intakeState();

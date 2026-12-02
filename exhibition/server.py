@@ -66,6 +66,13 @@ def handler_for(manager, private=False):
             if path in static:
                 p = WEB / static[path]
                 return self.send(200, p.read_bytes(), mimetypes.guess_type(p.name)[0] or 'text/plain')
+            if not private and path == '/upload-state':
+                try:
+                    with manager.lock:
+                        receipt = manager.upload_receipt(self.headers.get('X-Upload-Key'))
+                        return self.send(200, {'receipt': receipt})
+                except ValueError as exc:
+                    return self.send(400, {'error': str(exc)})
             if path == '/health':
                 with manager.lock:
                     from .queue_manager import ACTIVE
@@ -91,15 +98,15 @@ def handler_for(manager, private=False):
                     if file.is_file():return self.send(200,file.read_bytes(),'image/webp')
                 return self.send(404,{'error':'Frame not ready'})
             if private and path == '/api/dashboard':
+                import shutil
+                try:
+                    records = [json.loads(p.read_text()) for p in manager.config.archive.glob('*/[0-9][0-9][0-9][0-9][0-9][0-9].json')]
+                    archive_bytes = sum(p.stat().st_size for p in manager.config.archive.rglob('*') if p.is_file())
+                    archive_status = 'local files available' if manager.config.archive.is_dir() else 'unavailable'
+                except (OSError, ValueError):
+                    records, archive_bytes, archive_status = [], 0, 'unavailable or invalid metadata'
                 with manager.lock:
-                    import shutil
-                    try:
-                        records = [json.loads(p.read_text()) for p in manager.config.archive.glob('*/[0-9][0-9][0-9][0-9][0-9][0-9].json')]
-                        archive_bytes = sum(p.stat().st_size for p in manager.config.archive.rglob('*') if p.is_file())
-                        archive_status = 'local files available' if manager.config.archive.is_dir() else 'unavailable'
-                    except (OSError, ValueError):
-                        records, archive_bytes, archive_status = [], 0, 'unavailable or invalid metadata'
-                    return self.send(200, {'jobs': list(manager.jobs.values()), 'paused': manager.paused,
+                    return self.send(200, {'jobs': list(manager.jobs.values()), 'paused': manager.paused, 'accepting': manager.accepting(), 'uploading': bool(manager.live_lease()),
                                           'session': manager.jobs.get(manager.session_id) if manager.session_id else None, 'auto_accept': manager.config.auto_accept,
                                           'iterations': manager.config.iterations, 'processing_enabled': manager.processing_enabled,
                                           'submissions': len(manager.jobs), 'generated_images': sum(r['source'] == 'generated' for r in records),
@@ -132,16 +139,32 @@ def handler_for(manager, private=False):
                 with manager.lock:
                     if jid in manager.jobs:
                         # Receipt is an unguessable capability. No photo, metadata or errors exposed.
-                        return self.send(200, {'status': manager.jobs[jid]['status']})
+                        return self.send(200, {'status': manager.jobs[jid]['status'], 'closed': bool(manager.jobs[jid].get('session_closed'))})
             self.send(404, {'error': 'Not found'})
         def do_POST(self):
             path = urlparse(self.path).path
             if private:
                 if path not in ('/api/action','/api/display-action') or not self.admin():
                     return self.send(403, {'error': 'Private controls'})
-            elif path != '/upload':
+            elif path not in ('/upload', '/claim-upload', '/release-upload'):
                 return self.send(404, {'error': 'Not found'})
+            upload_key = self.headers.get('X-Upload-Key')
             try:
+                if not private and path in ('/claim-upload', '/release-upload'):
+                    if path == '/release-upload':
+                        manager.release_upload(upload_key)
+                        return self.send(200, {'released': True})
+                    try:
+                        return self.send(200, manager.claim_upload(upload_key))
+                    except ValueError as exc:
+                        return self.send(409, {'error': str(exc)})
+                if not private:
+                    try:
+                        receipt = manager.check_upload(upload_key)
+                    except ValueError as exc:
+                        return self.send(409, {'error': str(exc)})
+                    if receipt:
+                        return self.send(201, {'receipt': receipt, 'status': manager.jobs[receipt]['status']})
                 if self.headers.get('Transfer-Encoding'):
                     raise ValueError('Chunked requests are unsupported')
                 length = int(self.headers.get('Content-Length', '0'))
@@ -165,7 +188,7 @@ def handler_for(manager, private=False):
                             return self.send(429, {'error': 'Too many uploads; wait one minute'})
                 chunks = []
                 remaining = length
-                deadline = time.monotonic() + 15
+                deadline = time.monotonic() + (15 if private else 120)
                 while remaining:
                     budget = deadline - time.monotonic()
                     if budget <= 0:
@@ -198,10 +221,12 @@ def handler_for(manager, private=False):
                     else:
                         result = manager.action(data.get('action'), data.get('id'), data.get('value'))
                     return self.send(200, {'ok': True, **(result or {})})
-                jid = manager.submit(raw, self.headers.get('X-Consent'))
+                jid = manager.submit(raw, self.headers.get('X-Consent'), upload_key)
                 return self.send(201, {'receipt': jid, 'status': manager.jobs[jid]['status']})
             except (ValueError, TypeError) as exc:
+                if not private: manager.release_upload(upload_key)
                 self.send(400, {'error': str(exc)})
             except OSError:
+                if not private: manager.release_upload(upload_key)
                 self.send(503, {'error': 'Storage unavailable; ask the operator'})
     return Handler

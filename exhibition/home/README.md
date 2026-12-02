@@ -9,7 +9,7 @@ This mode is implemented and tested with simulated models over loopback. The rea
 | Address | Route on the Windows PC | Access |
 | --- | --- | --- |
 | `telephone.brulab.eu` | `http://127.0.0.1:8780` | Public upload interface only |
-| `telephone-control.brulab.eu` | `http://127.0.0.1:8781` | Cloudflare Access Service Auth plus the PC control key |
+| `telephone-control.brulab.eu` | `http://127.0.0.1:8781` | Cloudflare Access email sign-in for operators / Service Auth for the Mac, plus the PC control key |
 
 Both routes can use **one tunnel connected from Windows**, such as the existing `artificeupload`. The Mac makes outgoing HTTPS requests to the protected control hostname. Do not run that same tunnel on both computers: replicas do not assign hostnames to different machines. The existing public NFC/QR URL stays unchanged.
 
@@ -42,7 +42,10 @@ In Cloudflare:
 
 1. Reuse the `artificeupload` tunnel, now connected only from the Windows PC. Its public `telephone.brulab.eu` route still points to `http://127.0.0.1:8780`, now on Windows.
 2. Create a self-hosted Access application for `telephone-control.brulab.eu` **before publishing that private route**.
-3. Create/reuse a dedicated Access service token for this Mac and apply a **Service Auth** policy including only that token. Keep its Client ID and Secret private. Do not use an Everyone/Bypass policy or a browser-login-only policy.
+3. Add two separate policies to this Access application:
+   - **Allow**: Include only your exact operator email address(es), using your identity provider or email one-time PIN. This lets you open the private operator page from a browser.
+   - **Service Auth**: Include only a dedicated Access service token for the Mac display client. Save its Client ID and Secret privately on the Mac. This lets automatic display requests connect without an interactive login.
+   Do not add an Everyone or Bypass policy. Both policies are needed: email sign-in is for people; the service token is for the Mac application.
 4. Add the private hostname route on the same PC-side tunnel to `http://127.0.0.1:8781`. This creates/changes DNS and must be done manually with authorization. If a previous worker hostname was set up, retire or repoint it deliberately rather than leaving ambiguous routes.
 5. Install cloudflared on Windows using the tunnel dashboard instructions. Do not publish Ollama, the old port 8790, arbitrary PC files, or a LAN-wide administrative listener.
 
@@ -61,6 +64,31 @@ Official references:
 - [Cloudflare tunnel routing](https://developers.cloudflare.com/tunnel/concepts/routing/)
 - [Tunnel replicas](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/tunnel-useful-terms/)
 - [Access service tokens and Service Auth](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
+
+### Open the operator dashboard through Cloudflare
+
+After the Access application and private tunnel route are configured, open
+`https://telephone-control.brulab.eu` from any authorized operator browser. Complete
+Cloudflare Access sign-in, then enter the PC control key from
+`%LOCALAPPDATA%\AI-Telephone-Worker\worker.key` in **Unlock controls**. This additional
+key is remembered only for that browser tab's session; it is not the tunnel token
+or an Access service token. Screen windows opened from this dashboard use the same
+private hostname and require Access too. Do not post/share the control key or a
+control link containing it. The public upload hostname cannot serve these controls.
+
+This setup works over the existing tunnel; no second connector or VPN is needed.
+Create Access protection first, then publish the `8781` route. Keep the listener
+bound to `127.0.0.1`; do not open router/firewall ports. The application still
+requires its own control key even if Access policies are accidentally misconfigured.
+A browser session expiring during operation requires a page reload and another
+Access sign-in. The Mac's dedicated service credential remains separate.
+
+The Mac HDMI/button station should continue using its local cached display pages
+for immediate/offline playback. The tunnel-hosted dashboard is an additional way
+to operate and check the installation remotely, including from a phone. Browser
+screens opened directly on the PC control hostname need live connectivity.
+
+Official reference: [Cloudflare self-hosted applications and Allow policies](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/).
 
 ## 3. Pair the Mac once
 

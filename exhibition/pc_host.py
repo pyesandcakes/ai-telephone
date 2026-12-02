@@ -97,6 +97,7 @@ def main():
                 executable=shutil.which('cloudflared')
                 if not executable:raise RuntimeError('Install cloudflared or run its existing Windows service before using automatic startup')
                 connector=subprocess.Popen([executable,'tunnel','run','--token-file',str(token_file.resolve())],env={k:v for k,v in os.environ.items() if k not in ('TUNNEL_TOKEN','TUNNEL_TOKEN_FILE')})
+            print('Operator dashboard: https://telephone-control.brulab.eu (configure Cloudflare Access before publishing).',flush=True)
             print('PC HOST: uploader 127.0.0.1:8780; private controls 127.0.0.1:8781.',flush=True)
             print('Archive: '+str(config.archive)+'; PC control key file: '+str(key_file),flush=True)
             print('Use one PC-side tunnel with public upload and Access-protected control hostnames. Stop the old Mac connector before migration.',flush=True)

@@ -100,4 +100,15 @@ class PCHostTests(unittest.TestCase):
             self.assertEqual(error.exception.code,401)
         finally:server.shutdown();server.server_close();thread.join()
 
+    def test_operator_browser_unlock_keeps_api_private_and_mac_follows_remote_reveal(self):
+        with urllib.request.urlopen(self.private) as response:
+            self.assertIn(b'id="unlock"', response.read())
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(urllib.request.Request(self.private+'/api/dashboard',headers={'CF-Access-Authenticated-User-Email':'forged@example.com'}))
+        self.assertEqual(error.exception.code,401,'Access identity headers alone must never replace application authentication')
+        jid=self.upload();self.cache.sync_once()
+        self.cache.remote.request('/api/display-action',json.dumps({'action':'reveal','session':jid,'iteration':2}).encode())
+        self.cache.sync_once()
+        self.assertEqual(self.cache.presentation()['frame']['iteration'],2)
+
 if __name__=='__main__':unittest.main()
