@@ -20,7 +20,7 @@ function fixture(path='/combined'){
   let data=url==='/api/presentation'?structuredClone(presentation):url==='/api/buffer'?structuredClone(buffer):{advanced:true};
   return {ok:true,json:async()=>data,blob:async()=>({})};
  };
- const context=vm.createContext({document:{body:{dataset:{},classList:{add(){}}},getElementById:id=>elements[id],addEventListener:(name,fn)=>events[name]=fn},window:{addEventListener:(name,fn)=>windowEvents[name]=fn},location:{hash:'#token=test',pathname:path},history:{replaceState(){}},sessionStorage:{getItem(){},setItem(){}},headers:{},fetch,URLSearchParams,URL:{createObjectURL:blob=>{const url='blob:'+(++sequence);urls.set(url,blob);return url;},revokeObjectURL:url=>revoked.push(url)},Image:Picture,getComputedStyle:()=>({fontSize:'32px'}),requestAnimationFrame:fn=>fn(),setTimeout(){},clearTimeout(){}});
+ const context=vm.createContext({document:{body:{dataset:{},classList:{add(){},toggle(){}}},getElementById:id=>elements[id],addEventListener:(name,fn)=>events[name]=fn},window:{addEventListener:(name,fn)=>windowEvents[name]=fn},location:{hash:'#token=test',pathname:path},history:{replaceState(){}},sessionStorage:{getItem(){},setItem(){}},headers:{},fetch,URLSearchParams,URL:{createObjectURL:blob=>{const url='blob:'+(++sequence);urls.set(url,blob);return url;},revokeObjectURL:url=>revoked.push(url)},Image:Picture,getComputedStyle:()=>({fontSize:'32px'}),requestAnimationFrame:fn=>fn(),setTimeout(){},clearTimeout(){}});
  vm.runInContext(source,context);
  return {context,calls,elements,revoked,windowEvents,get buffer(){return buffer;},set buffer(v){buffer=v;},get presentation(){return presentation;},set presentation(v){presentation=v;}};
 }

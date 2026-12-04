@@ -36,3 +36,8 @@
 .operator select{font:inherit;max-width:100%;padding:10px;border:1px solid #50566a;border-radius:12px;background:#20232d;color:#f5f5f7}
 
 @media(min-aspect-ratio:1/1){body[data-photo-shape=wide]:not(.image-screen):not(.text-screen) .exhibition-screen{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) minmax(0,.35fr);gap:16px}body[data-photo-shape=wide]:not(.image-screen):not(.text-screen) .exhibition-screen #interpretation{grid-column:1;grid-row:3;text-align:center;max-width:1400px;justify-self:center}}
+
+/* Waiting/error messages occupy the centre when there is no image to present. */
+.screen-empty .exhibition-screen{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:0}
+.screen-empty .exhibition-screen #screen-state{width:100%;text-align:center;font-size:clamp(24px,3vw,40px)}
+.screen-empty .exhibition-screen #interpretation:empty{display:none}

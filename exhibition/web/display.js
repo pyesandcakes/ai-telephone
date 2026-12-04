@@ -87,6 +87,7 @@ async function refresh(){
  ready=data.can_reveal;
  if(session!==data.session){session=data.session;clearImages();shown='';}
  state.textContent={idle:'Tap to send a memory.',ready:'Press the button.',buffering:'Preparing the next memory…',complete:'Your memory has changed.',error:'Please ask the operator.'}[data.phase]||'';
+ document.body.classList.toggle('screen-empty',!data.frame);
  if(!data.frame){art.hidden=true;shown='';caption.textContent='';clearImages();return;}
  const id=key(session||data.frame.time,data.frame.iteration);
  if(id!==shown){
