@@ -12,6 +12,7 @@ class ExhibitionModels(LocalModels):
     def describe(self, png_bytes, settings, seed):
         payload = vision_payload(png_bytes, settings['vision_model'], seed)
         self.last_vision_options = None
+        self.last_vision_metrics = None
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         for attempt in range(2):
             request = urllib.request.Request(OLLAMA + '/api/chat', json.dumps(payload).encode(),
@@ -40,5 +41,7 @@ class ExhibitionModels(LocalModels):
             if not caption or len(caption) > 4000:
                 raise ValueError('Vision model returned an empty or overlong description')
             self.last_vision_options = dict(payload['options'])
+            self.last_vision_metrics = {key: result[key] for key in ('total_duration','load_duration','prompt_eval_duration','eval_duration','prompt_eval_count','eval_count') if isinstance(result.get(key), (int,float))}
+            self.last_vision_metrics['attempts'] = attempt+1
             return caption
         raise ValueError('Vision context retry exhausted; original retained')

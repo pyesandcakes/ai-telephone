@@ -100,10 +100,15 @@ class Tensor:
 class Pipe:
     def __init__(self):
         self.devices=[];self.calls=[];self.fail=False
+        class Tokenizer:
+            model_max_length=77
+            def num_special_tokens_to_add(self,**kwargs):return 2
+            def __call__(self,*args,**kwargs):return SimpleNamespace(input_ids=[5])
+        self.tokenizer=Tokenizer()
         self.vae=SimpleNamespace(config=SimpleNamespace(scaling_factor=1),decode=lambda *a,**k:(Tensor(),))
         self.image_processor=SimpleNamespace(postprocess=lambda *a,**k:[Image.new('RGB',(512,512),'orange')])
     def enable_attention_slicing(self):pass
-    def to(self,device):self.devices.append(device);return self
+    def to(self,device,**kwargs):self.devices.append(device);self.move_options=kwargs;return self
     def __call__(self,**kwargs):
         self.calls.append(kwargs)
         if self.fail:raise RuntimeError('GPU failed')
@@ -115,7 +120,7 @@ class HomeReferenceTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name)
         self.base=Pipe();self.image=Pipe()
         self.text_factory=Mock(return_value=self.base);self.image_factory=Mock(return_value=self.image)
-        self.torch=SimpleNamespace(cuda=SimpleNamespace(is_available=lambda:True,empty_cache=Mock()),
+        self.torch=SimpleNamespace(cuda=SimpleNamespace(is_available=lambda:True,empty_cache=Mock(),synchronize=Mock(),reset_peak_memory_stats=Mock(),max_memory_allocated=lambda:1234),
           float16='float16',Generator=lambda **k:SimpleNamespace(manual_seed=lambda seed:seed),
           isfinite=lambda value:SimpleNamespace(all=lambda:True),no_grad=contextlib.nullcontext)
         self.diffusers=SimpleNamespace(AutoPipelineForText2Image=SimpleNamespace(from_pretrained=self.text_factory),
@@ -143,11 +148,13 @@ class HomeReferenceTests(unittest.TestCase):
         self.assertNotIn('image',self.base.calls[0])
         self.assertEqual(self.adapter.last_generation_options['method'],'text-to-image')
         self.assertEqual(self.base.devices[-1],'cpu')
+        self.assertEqual(self.base.move_options,{'silence_dtype_warnings':True})
         self.assertEqual(self.torch.cuda.empty_cache.call_count,4)
     def test_reference_failure_frees_gpu_and_does_not_write_output(self):
         self.image.fail=True
         with self.assertRaisesRegex(RuntimeError,'GPU failed'):self.generate(2,.35)
         self.assertEqual(self.base.devices[-1],'cpu')
+        self.assertEqual(self.base.move_options,{'silence_dtype_warnings':True})
         self.torch.cuda.empty_cache.assert_called_once()
         self.assertFalse((self.root/'2.png').exists())
         self.assertIsNone(self.adapter.last_generation_options)

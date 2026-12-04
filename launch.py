@@ -95,9 +95,17 @@ def ensure_packages(backend="auto", check=False, mode="live"):
         try:
             # Probe in a child. Importing torch in this process would lock its
             # DLLs on Windows while pip tries to replace an incompatible wheel.
-            probe = subprocess.run([sys.executable, "-c",
-                "import json, torch; print(json.dumps({'cuda': torch.version.cuda}))"],
-                capture_output=True, text=True, check=True, timeout=60)
+            command = [sys.executable, "-c",
+                "import json, torch; print(json.dumps({'cuda': torch.version.cuda}))"]
+            try:
+                probe = subprocess.run(command, capture_output=True, text=True, check=True, timeout=60)
+            except subprocess.TimeoutExpired:
+                # A cold import on a HDD can be slow; that does not prove a broken install.
+                print("PyTorch loading is taking longer than expected; checking once more (up to 180 seconds).", flush=True)
+                try:
+                    probe = subprocess.run(command, capture_output=True, text=True, check=True, timeout=180)
+                except subprocess.TimeoutExpired as exc:
+                    raise RuntimeError("PyTorch import timed out twice. No packages were reinstalled. Restart the PC and try again; if it persists, inspect disk/antivirus activity and the PyTorch import error.") from exc
             cuda = json.loads(probe.stdout)["cuda"]
             if backend.startswith("cu") and cuda != {"cu126": "12.6", "cu128": "12.8"}[backend]:
                 missing.append("torch")
@@ -115,7 +123,11 @@ def ensure_packages(backend="auto", check=False, mode="live"):
         return
     print("Installing dependencies: " + ", ".join(missing), flush=True)
     if import_error:
-        print("Existing PyTorch could not load; reinstalling it.")
+        detail = getattr(import_error, 'stderr', None) or getattr(import_error, 'stdout', None) or str(import_error)
+        print("PyTorch loading check failed: " + str(detail).strip()[-4000:], flush=True)
+        if os.environ.get('AI_TELEPHONE_TORCH_REPAIR') == '1':
+            raise RuntimeError("PyTorch still cannot load after repair. Stopping instead of reinstalling again; see the error above.") from import_error
+        print("Existing PyTorch could not load; attempting one repair.", flush=True)
     run([sys.executable, "-m", "pip", "install", "--upgrade", "pip"])
     if "torch" in missing:
         selected = backend if backend != "auto" else nvidia_backend() if os.name == "nt" else "native"
@@ -125,6 +137,8 @@ def ensure_packages(backend="auto", check=False, mode="live"):
         # Same base version may already be installed with a different wheel type.
         command += ["--force-reinstall"]
         run(command)
+        if import_error:
+            os.environ['AI_TELEPHONE_TORCH_REPAIR'] = '1'
     command = [sys.executable, "-m", "pip", "install"]
     if mode != "mock-capture":
         command += ["-r", "requirements.txt"]

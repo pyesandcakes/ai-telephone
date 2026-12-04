@@ -199,3 +199,43 @@ is retained. Manifest policy, per-frame method/strength/reference hashes and CSV
 columns distinguish this experiment from text-only runs. The Mac forwards the
 choice to the PC and does not run inference. Restart updated PC/Mac processes
 to load these changes.
+
+### Performance and browser playback
+
+PC image generation uses native PyTorch 2 attention rather than forcing attention
+slicing. Model weights still leave CUDA before vision inference to protect 12 GB
+cards. Only that intentional CPU-storage operation silences the incompatible-
+dtype warning; inference remains CUDA-only and failures are still reported.
+
+Long captions are encoded in consecutive CLIP windows (75 content tokens plus
+special tokens per 77-token window), then their embeddings are concatenated for
+SD-Turbo. The entire caption remains in the research record and conditions the
+image. This changes conditioning for formerly truncated captions; the policy,
+token count and window count are recorded as `clip-windows-v1`. Vision wording,
+original pixels, seeds and model checkpoint remain unchanged.
+
+Operator Settings and history shows timings for the last prepared frame: total
+generation, vision, durable storage/export and total before display preparation.
+Generation records also contain load, CUDA transfer, conditioning/denoising,
+decode/save and offload durations. Ollama-reported load/evaluation metrics are
+retained when available. Image-generation peak GPU allocation measures PyTorch
+only, not total board usage or Ollama. Timing is diagnostic, not an ETA.
+
+Private image/combined browser pages preload and decode up to six current/upcoming
+images, with an estimated 128 MiB decoded-image budget. This temporary cache is
+cleared when the visitor changes or the page closes. It needs no persistent
+browser storage. Fetching never reveals a frame; the PC still confirms a reveal
+before it is displayed. The local Mac client exposes the same authenticated cache
+API from its verified disk cache. Text-only pages do not download images.
+
+Photos retain their aspect ratio without cropping. Combined pages use columns
+for portraits/squares and a stacked layout for wide photos or tall screens.
+Captions fit their available region by reducing type size; unusually long text
+on a tiny viewport retains a scrolling fallback instead of being clipped.
+
+The launcher retries a timed-out PyTorch import once with a longer limit and
+then stops without reinstalling. Actual import failures print the underlying
+error, and a failed repair cannot loop into repeated reinstallations in the same
+startup. For performance comparisons, run the same photos after warm-up and
+compare generation, vision and storage separately on the Windows PC. No RTX
+3060 speed gain is claimed from the Mac validation.

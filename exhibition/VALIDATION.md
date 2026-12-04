@@ -240,3 +240,37 @@ Its 17.64-second load/inference total is not an RTX 3060 benchmark. Actual Windo
 CUDA timing and likeness remain manual checks after deployment. No live visitor
 session or tunnel was changed. Packages are built under /private/tmp/ai-telephone-
 slow-drift; existing unrelated repository changes are preserved.
+
+
+## Reliability, timings and browser cache — 2026-12-04
+
+Full Python regression suite: 156 tests passed in 38.754 seconds. Focused tests
+cover exact long-caption token coverage/masks, native short-caption behavior,
+Ollama timing preservation, slow-import retry without installation and failed-
+repair stopping with the original error. Existing inference/canonical pixels,
+photo-reference schedule, seeded feedback, archive and remote receipts remain
+covered. Model original modules app.py/models.py/image_worker.py are unchanged.
+The original launcher alone gains clearer diagnostics and bounded repair.
+
+Dashboard, display cache, fullscreen, invitation and upload JavaScript harnesses
+passed. Display tests verify prefetch before a press, decode before DOM insertion,
+reuse of the decoded next image without a second fetch, authentication, session
+cleanup, a six-image bound and no image fetch on the text-only page. HTTP tests
+verify authenticated private Mac buffer/cache access, stale session rejection,
+public/upload separation and that prefetch does not reveal frames.
+
+Actual cached pinned SD-Turbo on Mac MPS accepted a 108-token caption through
+two CLIP windows in both text-to-image and photo-reference modes; both outputs
+were finite. The loaded UNet used AttnProcessor2_0. This is a compatibility smoke,
+not an RTX 3060 speed or face-likeness benchmark. No new weights were downloaded.
+The first restricted execution could not access MPS; rerunning with permitted
+GPU access succeeded.
+
+Safari visibly displayed the combined portrait layout with the full long caption
+fitting alongside the photo. The embedded browser could not reach the isolated
+loopback preview; Safari could. Native fullscreen entry was unavailable and showed
+the supported fallback. A manual synthetic-fixture reveal initially failed because
+the preview lacked durable source frames; the HTTP/browser harnesses use complete
+fixtures and passed. Actual physical HDMI and Windows GPU timing remain manual
+checks after applying the update. No live PC, visitor session, tunnel or credentials
+were changed.

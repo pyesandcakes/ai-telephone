@@ -55,7 +55,7 @@ class DisplayCache:
             current=self.state.get('revealed',0)
             ready=current>=1 and str(current+1) in self.state['frames']
             phase='idle' if not self.state['session'] else 'ready' if ready else 'complete' if self.state['status']=='completed' and current>=self.state.get('expected_frames',len(self.state['frames'])) and current>0 else 'buffering'
-            return {'phase':phase,'can_reveal':ready,'frame':self.state['frames'].get(str(current)),'connected':self.online}
+            return {'phase':phase,'can_reveal':ready,'session':self.state['session'],'frame':self.state['frames'].get(str(current)),'connected':self.online}
     def sync_once(self):
         if not self.verified_host:
             info=json.loads(self.remote.request('/api/host-info',timeout=5))
@@ -133,6 +133,15 @@ def handler_for(cache,token):
                 return self.send(200,file.read_bytes(),kind)
             if not self.admin():return self.send(401,{'error':'Open the local display link from the launcher'})
             try:
+                if path=='/api/buffer':
+                    with cache.lock:
+                        return self.send(200,{'session':cache.state['session'],'revealed':cache.state['revealed'],
+                                              'frames':list(cache.state['frames'].values())})
+                match=re.fullmatch(r'/cache/([a-f0-9]{32})/([0-9]{6})\.webp',path)
+                if match:
+                    with cache.lock:
+                        if match[1]!=cache.state['session'] or not 1<=int(match[2])<=100:return self.send(404,{'error':'Inactive session or invalid frame'})
+                        return self.send(200,cache.frame_bytes(int(match[2])),'image/webp')
                 if path=='/api/presentation':return self.send(200,cache.presentation())
                 if path=='/api/frame':return self.send(200,cache.presentation()['frame'] or {})
                 if path=='/frame.png':return self.send(200,cache.frame_bytes(),'image/webp')

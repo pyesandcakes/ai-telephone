@@ -58,6 +58,7 @@ class Bridge:
                     self.adapter.generate(prompt, pending, settings, seed, work / 'worker.log')
                 generation=dict(getattr(self.adapter,'last_generation_options',None) or {'method':'text-to-image','steps':settings.get('steps',1)})
                 raw = pending.read_bytes()
+            generated=time.monotonic()
             if stop.is_set():
                 break
             if getattr(self.adapter,'remote_archive_enabled',False):
@@ -65,12 +66,16 @@ class Bridge:
                                             'iteration':iteration,'input':prompt,'source':'upload' if iteration == 1 else 'generated',
                                             'seconds_before_vision':round(time.monotonic()-started,3)}
             caption = self.adapter.describe(raw, settings, seed)
+            described=time.monotonic()
             record = {'iteration': iteration, 'time': now(), 'seed': seed,
                       'source': 'upload' if iteration == 1 else 'generated',
                       'appearance_mode':mode, 'generation':generation,
+                      'timings':{'generation_seconds':round(generated-started,4) if iteration>1 else 0.0,
+                                 'vision_seconds':round(described-generated,4)},
                       'input': prompt, 'caption': caption,
                       'inference_sha256': __import__('hashlib').sha256(raw).hexdigest(),
-                      'vision_options': getattr(self.adapter, 'last_vision_options', None), 'seconds': round(time.monotonic()-started, 3)}
+                      'vision_options': getattr(self.adapter, 'last_vision_options', None),
+                      'vision_metrics':getattr(self.adapter,'last_vision_metrics',None), 'seconds': round(time.monotonic()-started, 3)}
             receipt = getattr(self.adapter,'last_archive_receipt',None)
             if receipt:
                 record = {**receipt,'mac_roundtrip_seconds':round(time.monotonic()-started,3)}
@@ -84,6 +89,9 @@ class Bridge:
                 archive_frame(self.config, archive, raw, record)
                 from .research import export
                 export(self.config)
+            record.setdefault('timings',{})['storage_and_export_seconds']=round(time.monotonic()-described,4)
+            record['timings']['total_before_display_seconds']=round(time.monotonic()-started,4)
+            # Keep archive completion markers intact; these post-write timings live in local job metadata.
             publish(raw, record)
             pending.unlink(missing_ok=True)
             prompt = caption

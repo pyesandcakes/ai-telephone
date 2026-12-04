@@ -44,6 +44,16 @@ async function refresh(){
   $('generation-detail').textContent=(d.display_client&&!d.display_connected?'Connection lost · Last reported progress. ':stopped?'Preparation stopped. ':prepared===total?'All images prepared. ':'Updates when each image finishes processing. ')+
     'Includes the original photo.'+(job.appearance_mode==='slow-drift'?' Slow drift mode.':' Text-only mode.')+(d.display_client?` ${job.cached_frames??job.ready_frames??0} downloaded to this Mac.`:'');
  }
+ const perf=job&&job.performance;
+ const secs=n=>typeof n==='number'&&Number.isFinite(n)?n.toFixed(2)+' s':'—';
+ if(perf){
+  const t=perf.timings||{},g=perf.generation||{},v=perf.vision_metrics||{};
+  $('performance').textContent=`Last prepared image ${perf.iteration} · Generation ${secs(t.generation_seconds)} · Description ${secs(t.vision_seconds)} · Saving/export ${secs(t.storage_and_export_seconds)} · Total before display ${secs(t.total_before_display_seconds)}`+
+   (typeof v.load_duration==='number'?` · Vision model loading ${secs(v.load_duration/1e9)}`:'')+
+   (typeof g.torch_peak_allocated_bytes==='number'?` · Image generation peak GPU allocation ${(g.torch_peak_allocated_bytes/1024**3).toFixed(2)} GB (PyTorch only)`:'')+
+   (g.prompt_encoding?` · Caption ${g.prompt_encoding.content_tokens} tokens / ${g.prompt_encoding.windows} CLIP window(s), no text discarded`:'')+
+   (d.display_client&&!d.display_connected?' · Last reported; PC disconnected.':'');
+ }else $('performance').textContent='Performance measurements appear after an image finishes.';
  const supported=(d.appearance_modes||['text-only']).includes('slow-drift');
  $('appearance').disabled=!supported;$('save-appearance').disabled=!supported;
  if(!$('appearance').dataset.loaded||lastAction==='appearance'){$('appearance').value=d.appearance_mode||'text-only';$('appearance').dataset.loaded='true';if(lastAction==='appearance')lastAction=null;}

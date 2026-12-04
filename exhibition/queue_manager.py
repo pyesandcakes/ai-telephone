@@ -304,6 +304,9 @@ class Manager:
                 meta=json.loads((folder/f"{record['iteration']:06d}.display.json").read_text())
                 meta.update(display_sha256=digest(data),display_bytes=len(data),display_dimensions=image.size)
                 write_json(folder/f"{record['iteration']:06d}.display.json",meta)
+            if record.get('timings'):
+                job['performance']={'iteration':record['iteration'],'timings':record['timings'],
+                                    'generation':record.get('generation',{}),'vision_metrics':record.get('vision_metrics')}
             job['ready_frames'] = record['iteration']
             if record.get('archive_location')=='home_pc':
                 job['archive_on_home']=True

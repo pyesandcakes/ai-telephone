@@ -45,6 +45,7 @@ class HomeModels(ExhibitionModels):
         return self._generate(prompt,destination,settings,seed,strength)
 
     def _generate(self,prompt,destination,settings,seed,strength=None):
+        started=time.monotonic()
         self.last_generation_options=None
         import torch
         from diffusers import AutoPipelineForText2Image, AutoPipelineForImage2Image
@@ -53,7 +54,9 @@ class HomeModels(ExhibitionModels):
         if self.pipe is None or self.model_key!=key:
             self.reference_pipe=None
             self.pipe=AutoPipelineForText2Image.from_pretrained(settings['image_model'],revision=settings['revision'],torch_dtype=torch.float16,use_safetensors=True,variant='fp16')
-            self.pipe.enable_attention_slicing();self.model_key=key
+            # PyTorch 2 SDPA is the default; slicing overrides it and can be slower.
+            self.model_key=key
+        loaded=time.monotonic()
         options={'method':'text-to-image','steps':settings['steps'],'guidance_scale':0.0,'dimensions':[512,512]}
         arguments={'prompt':prompt,'num_inference_steps':settings['steps'],'guidance_scale':0.0,'width':512,'height':512,
                    'generator':torch.Generator(device='cpu').manual_seed(seed),'output_type':'latent'}
@@ -67,18 +70,36 @@ class HomeModels(ExhibitionModels):
             arguments.update(image=self.reference_image,strength=strength,num_inference_steps=4)
             options.update(method='image-to-image',steps=4,strength=strength,effective_denoise_steps=int(4*strength),**self.reference_metadata)
         try:
+            torch.cuda.reset_peak_memory_stats()
             pipe=pipe.to('cuda')
+            torch.cuda.synchronize()
+            moved=time.monotonic()
+            from .prompt_encoding import prompt_arguments
+            conditioning,encoding=prompt_arguments(pipe,prompt,'cuda')
+            arguments.pop('prompt');arguments.update(conditioning)
+            options['prompt_encoding']=encoding
+            options['attention_processors']=sorted({type(processor).__name__ for processor in getattr(getattr(pipe,'unet',None),'attn_processors',{}).values()})
             latents=pipe(**arguments).images
+            torch.cuda.synchronize()
+            denoised=time.monotonic()
             if not torch.isfinite(latents).all():raise ValueError('Image model produced non-finite latents')
             with torch.no_grad():pixels=pipe.vae.decode(latents/pipe.vae.config.scaling_factor,return_dict=False)[0]
             if not torch.isfinite(pixels).all():raise ValueError('Image decoder produced non-finite pixels')
             image=pipe.image_processor.postprocess(pixels,output_type='pil')[0].convert('RGB')
             Image.frombytes('RGB',image.size,image.tobytes()).save(destination,'PNG')
+            torch.cuda.synchronize()
+            options['timings']={'load_seconds':round(loaded-started,4),'to_gpu_seconds':round(moved-loaded,4),
+                                'conditioning_and_denoise_seconds':round(denoised-moved,4),
+                                'decode_and_save_seconds':round(time.monotonic()-denoised,4)}
+            options['torch_peak_allocated_bytes']=torch.cuda.max_memory_allocated()
             self.last_generation_options=options
         finally:
             # Both pipelines share components. Free CUDA before the vision call as before.
-            self.pipe.to('cpu')
+            offload_started=time.monotonic()
+            self.pipe.to('cpu',silence_dtype_warnings=True)
             torch.cuda.empty_cache()
+            if self.last_generation_options is not None:
+                options['timings']['offload_seconds']=round(time.monotonic()-offload_started,4)
 
 
 def worker_handler(adapter,work,key,metadata,archive_config=None):

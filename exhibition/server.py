@@ -150,7 +150,7 @@ def handler_for(manager, private=False):
                 import shutil
                 try:
                     records = [json.loads(p.read_text()) for p in manager.config.archive.glob('*/[0-9][0-9][0-9][0-9][0-9][0-9].json')]
-                    archive_bytes = sum(p.stat().st_size for p in manager.config.archive.rglob('*') if p.is_file())
+                    archive_bytes = 0 if getattr(manager.config,'home_archive',False) else sum(p.stat().st_size for p in manager.config.archive.rglob('*') if p.is_file())
                     archive_status = 'local files available' if manager.config.archive.is_dir() else 'unavailable'
                 except (OSError, ValueError):
                     records, archive_bytes, archive_status = [], 0, 'unavailable or invalid metadata'
@@ -176,7 +176,7 @@ def handler_for(manager, private=False):
                     job = manager.jobs.get(manager.session_id) if manager.session_id else None
                     ready = bool(job and job.get('ready_frames',0) > max(1,job.get('revealed',0)))
                     phase = 'idle' if not job else 'ready' if ready else 'complete' if job['status']=='completed' and job.get('revealed',0)>=job.get('ready_frames',1) else 'error' if job['status'] in ('error','interrupted') else 'buffering'
-                    return self.send(200, {'phase':phase,'can_reveal':ready,'frame':manager.frame[1] if manager.frame else None})
+                    return self.send(200, {'phase':phase,'can_reveal':ready,'session':job['id'] if job else None,'frame':manager.frame[1] if manager.frame else None})
             if private and path == '/api/frame':
                 with manager.lock:
                     return self.send(200, manager.frame[1] if manager.frame else {})

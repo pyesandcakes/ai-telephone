@@ -88,7 +88,7 @@ class PCHostTests(unittest.TestCase):
         code="import exhibition.display_client,sys; assert not any(n in sys.modules for n in ('PIL','torch','diffusers','prepare','app','exhibition.queue_manager'))"
         result=subprocess.run([sys.executable,'-c',code],capture_output=True,text=True,cwd=Path(__file__).resolve().parents[2])
         self.assertEqual(result.returncode,0,result.stderr)
-    def test_local_client_never_exposes_upload_or_future_cache_routes(self):
+    def test_local_client_upload_blocked_and_browser_cache_requires_authentication(self):
         server=BoundedServer(('127.0.0.1',0),client_handler(self.cache,'local-token'))
         import threading
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
@@ -98,6 +98,20 @@ class PCHostTests(unittest.TestCase):
             self.assertEqual(error.exception.code,404)
             with self.assertRaises(urllib.error.HTTPError) as error:urllib.request.urlopen(base+'/api/presentation')
             self.assertEqual(error.exception.code,401)
+            jid=self.upload();self.cache.sync_once()
+            for path in ('/api/buffer',f'/cache/{jid}/000002.webp'):
+                with self.assertRaises(urllib.error.HTTPError) as error:urllib.request.urlopen(base+path)
+                self.assertEqual(error.exception.code,401)
+                request=urllib.request.Request(base+path,headers={'Authorization':'Bearer local-token'})
+                with urllib.request.urlopen(request) as response:
+                    data=response.read()
+                if path=='/api/buffer':
+                    self.assertEqual(json.loads(data)['session'],jid)
+                else:self.assertEqual(data,self.cache.frame_bytes(2))
+            self.assertEqual(self.cache.state['revealed'],1,'preloading must not reveal frames')
+            request=urllib.request.Request(base+'/cache/'+'f'*32+'/000002.webp',headers={'Authorization':'Bearer local-token'})
+            with self.assertRaises(urllib.error.HTTPError) as error:urllib.request.urlopen(request)
+            self.assertEqual(error.exception.code,404)
         finally:server.shutdown();server.server_close();thread.join()
 
     def test_operator_browser_unlock_keeps_api_private_and_mac_follows_remote_reveal(self):
