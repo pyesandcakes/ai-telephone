@@ -65,6 +65,11 @@ function fitText(){
  }
  caption.style.fontSize=Math.floor(low)+'px';
 }
+// Refit when Adobe replaces the fallback font, including a late font download.
+if(document.fonts){
+ document.fonts.ready.then(()=>requestAnimationFrame(fitText));
+ document.fonts.addEventListener('loadingdone',()=>requestAnimationFrame(fitText));
+}
 window.addEventListener('resize',()=>requestAnimationFrame(fitText));
 document.addEventListener('fullscreenchange',()=>requestAnimationFrame(fitText));
 document.addEventListener('webkitfullscreenchange',()=>requestAnimationFrame(fitText));

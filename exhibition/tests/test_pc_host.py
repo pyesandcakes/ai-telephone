@@ -114,6 +114,22 @@ class PCHostTests(unittest.TestCase):
             self.assertEqual(error.exception.code,404)
         finally:server.shutdown();server.server_close();thread.join()
 
+    def test_adobe_font_on_public_private_and_mac_pages_has_required_policy(self):
+        import threading
+        server=BoundedServer(('127.0.0.1',0),client_handler(self.cache,'local-token'))
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        base='http://127.0.0.1:'+str(server.server_port)
+        try:
+            for url in (self.public+'/',self.private+'/',self.private+'/display',base+'/',base+'/display'):
+                with urllib.request.urlopen(url) as response:
+                    html=response.read().decode();policy=response.headers['Content-Security-Policy']
+                self.assertIn('href="https://use.typekit.net/iks5fbc.css"',html)
+                self.assertIn("style-src 'self' https://use.typekit.net https://p.typekit.net",policy)
+                self.assertIn("font-src 'self' https://use.typekit.net",policy)
+                self.assertIn("script-src 'self'",policy)
+                self.assertNotIn("'unsafe-inline'",policy)
+        finally:server.shutdown();server.server_close();thread.join()
+
     def test_operator_browser_unlock_keeps_api_private_and_mac_follows_remote_reveal(self):
         with urllib.request.urlopen(self.private) as response:
             self.assertIn(b'id="unlock"', response.read())

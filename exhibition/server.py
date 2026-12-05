@@ -52,7 +52,7 @@ def handler_for(manager, private=False):
             self.send_response(code)
             for k, v in {'Content-Type': kind, 'Content-Length': str(len(body)), 'X-Content-SHA256': hashlib.sha256(body).hexdigest(), 'Cache-Control': 'no-store',
                          'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
-                         'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'"}.items():
+                         'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; style-src 'self' https://use.typekit.net https://p.typekit.net; font-src 'self' https://use.typekit.net; script-src 'self'; frame-ancestors 'none'"}.items():
                 self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)

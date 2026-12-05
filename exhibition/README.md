@@ -247,3 +247,14 @@ The classic ESP32 Bluetooth LE keyboard firmware is a separate project under
 GPIO27 to GND; it sends Space with 25 ms debounce and a 650 ms cooldown. Pair it
 with the display Mac and keep the local exhibition page focused. No Wi-Fi setup
 or app changes are required. The root radar sketch is unchanged.
+
+## Exhibition typography
+
+All exhibition pages load Adobe Fonts web project `iks5fbc` and use
+`gridlite-pe-variable`, with BACK 1, ELSH 3, RECT 1 and wght 900. These are the
+default exhibition settings.
+Edit the `--font-*` variables at the end of `web/style.css` to change the axes.
+Adobe hosts the fonts: they need network access for first loading and fall back
+to sans-serif if unavailable. No Adobe font binaries are bundled or self-hosted.
+The PC server and local Mac client allow only the required Adobe CSS/font hosts
+in their existing content policy. HDMI captions refit after fonts finish loading.

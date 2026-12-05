@@ -41,3 +41,7 @@
 .screen-empty .exhibition-screen{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:0}
 .screen-empty .exhibition-screen #screen-state{width:100%;text-align:center;font-size:clamp(24px,3vw,40px)}
 .screen-empty .exhibition-screen #interpretation:empty{display:none}
+
+/* Gridlite PE Variable: latest artist-selected Adobe axes. */
+:root{--interface-font:"gridlite-pe-variable",sans-serif;--font-back:1;--font-elsh:3;--font-rect:1;--font-weight-axis:900;font-family:var(--interface-font);font-variation-settings:"BACK" var(--font-back),"ELSH" var(--font-elsh),"RECT" var(--font-rect),"wght" var(--font-weight-axis)}
+button,input,select,textarea{font-family:inherit;font-variation-settings:inherit}

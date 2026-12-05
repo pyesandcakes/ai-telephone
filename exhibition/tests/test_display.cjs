@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const source=fs.readFileSync(require('node:path').join(__dirname,'../web/display.js'),'utf8');
 const flush=async()=>{for(let i=0;i<15;i++)await new Promise(setImmediate);};
 function fixture(path='/combined'){
- const calls=[],revoked=[],events={},windowEvents={},urls=new Map();let sequence=0;
+ const calls=[],revoked=[],events={},windowEvents={},fontEvents={},urls=new Map();let sequence=0;
  let buffer={session:'a'.repeat(32),revealed:1,frames:[1,2,3].map(iteration=>({iteration,display_dimensions:[400,800]}))};
  let presentation={session:buffer.session,can_reveal:true,phase:'ready',frame:{iteration:1,time:'one',caption:'A portrait. '.repeat(60)}};
  const elements={};
@@ -20,15 +20,19 @@ function fixture(path='/combined'){
   let data=url==='/api/presentation'?structuredClone(presentation):url==='/api/buffer'?structuredClone(buffer):{advanced:true};
   return {ok:true,json:async()=>data,blob:async()=>({})};
  };
- const context=vm.createContext({document:{body:{dataset:{},classList:{add(){},toggle(){}}},getElementById:id=>elements[id],addEventListener:(name,fn)=>events[name]=fn},window:{addEventListener:(name,fn)=>windowEvents[name]=fn},location:{hash:'#token=test',pathname:path},history:{replaceState(){}},sessionStorage:{getItem(){},setItem(){}},headers:{},fetch,URLSearchParams,URL:{createObjectURL:blob=>{const url='blob:'+(++sequence);urls.set(url,blob);return url;},revokeObjectURL:url=>revoked.push(url)},Image:Picture,getComputedStyle:()=>({fontSize:'32px'}),requestAnimationFrame:fn=>fn(),setTimeout(){},clearTimeout(){}});
+ const context=vm.createContext({document:{fonts:{ready:Promise.resolve(),addEventListener:(name,fn)=>fontEvents[name]=fn},body:{dataset:{},classList:{add(){},toggle(){}}},getElementById:id=>elements[id],addEventListener:(name,fn)=>events[name]=fn},window:{addEventListener:(name,fn)=>windowEvents[name]=fn},location:{hash:'#token=test',pathname:path},history:{replaceState(){}},sessionStorage:{getItem(){},setItem(){}},headers:{},fetch,URLSearchParams,URL:{createObjectURL:blob=>{const url='blob:'+(++sequence);urls.set(url,blob);return url;},revokeObjectURL:url=>revoked.push(url)},Image:Picture,getComputedStyle:()=>({fontSize:'32px'}),requestAnimationFrame:fn=>fn(),setTimeout(){},clearTimeout(){}});
  vm.runInContext(source,context);
- return {context,calls,elements,revoked,windowEvents,get buffer(){return buffer;},set buffer(v){buffer=v;},get presentation(){return presentation;},set presentation(v){presentation=v;}};
+ return {context,calls,elements,revoked,windowEvents,fontEvents,get buffer(){return buffer;},set buffer(v){buffer=v;},get presentation(){return presentation;},set presentation(v){presentation=v;}};
 }
 (async()=>{
  const f=fixture();await flush();
  assert.ok(f.elements.art.decoded,'image must decode before being shown');
  assert.equal(f.calls.filter(c=>c.url.includes('/cache/')).length,3,'future images are fetched before a press');
  assert.ok(parseFloat(f.elements.interpretation.style.fontSize)<32,'caption shrinks to available region');
+ const fetchedBeforeFont=f.calls.length;
+ f.elements.interpretation.style.fontSize='99px';f.fontEvents.loadingdone();
+ assert.ok(parseFloat(f.elements.interpretation.style.fontSize)<=32,'late font load refits the existing caption');
+ assert.equal(f.calls.length,fetchedBeforeFont,'font fitting must not trigger image or network requests');
  const first=f.elements.art;await vm.runInContext('reveal()',f.context);await flush();
  assert.notEqual(f.elements.art,first);assert.ok(f.elements.art.decoded);
  assert.equal(f.calls.filter(c=>c.url.endsWith('000002.webp')).length,1,'Space reuses the already decoded image');
