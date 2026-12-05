@@ -243,7 +243,7 @@ compare generation, vision and storage separately on the Windows PC. No RTX
 ## Wireless physical button
 
 The classic ESP32 Bluetooth LE keyboard firmware is a separate project under
-[hardware/ble-button](hardware/ble-button/README.md). Default switch wiring is
+[../hardware/ai-telephone-button](../hardware/ai-telephone-button/README.md). Default switch wiring is
 GPIO27 to GND; it sends Space with 25 ms debounce and a 650 ms cooldown. Pair it
 with the display Mac and keep the local exhibition page focused. No Wi-Fi setup
 or app changes are required. The root radar sketch is unchanged.

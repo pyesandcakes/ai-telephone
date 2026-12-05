@@ -209,6 +209,7 @@ Set `PYTHON` to the model environment's interpreter if needed. Hardware validati
 | `capture.py`, `build_promo.py`, `capture_browser.cjs` | Recording, exports and promotional assets |
 | `demo/` | Explicitly simulated artwork/interpretation sequence |
 | `platformio.ini`, `src/main.cpp` | Separate ESP32/LD2450 radar experiment, not wired into AI Telephone |
+| [`hardware/ai-telephone-button/`](hardware/ai-telephone-button/README.md) | Standalone battery-powered ESP32 Bluetooth button; open this folder in PlatformIO |
 
 Artistic and visual reference: Jake Elwes, [A.I. Interprets A.I. Interpreting ‘Against Interpretation’](https://www.jakeelwes.com/project-sontag.html), 2023. This is an independent implementation; it includes none of the artist's footage, code or Sontag's essay.
 

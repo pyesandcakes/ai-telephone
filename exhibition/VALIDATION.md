@@ -296,3 +296,13 @@ Physical pairing, automatic Mac reconnection, bank runtime/range, and end-to-end
 latency remain hardware checks. HID notification subscription is not proof of
 browser focus, prepared-frame availability or display success. Existing application
 Space handling/650 ms lockout is unchanged.
+
+
+## Separate hardware project location — 2026-12-05
+
+Moved the button into top-level hardware/ai-telephone-button at the user's request.
+It owns its platformio.ini, src/, include/, tests/ and wiring/pairing README. The
+repository-root LD2450 radar files remain unchanged. A clean PlatformIO build from
+the new folder passed in 8.00 seconds, using 39,132 static RAM bytes and 1,132,185
+flash bytes. The native press-state tests passed again. Project download packaging
+includes the standalone hardware source while excluding .pio build caches.
