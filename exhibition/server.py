@@ -38,6 +38,10 @@ class BoundedServer(ThreadingHTTPServer):
 
 
 def handler_for(manager, private=False):
+    from .typography import Typography, MAX_FONT
+    typography = getattr(manager, 'typography', None)
+    if typography is None:
+        typography = manager.typography = Typography(manager.config.work / 'typography')
     rates = OrderedDict()
     rate_lock = threading.Lock()
     class Handler(BaseHTTPRequestHandler):
@@ -50,7 +54,7 @@ def handler_for(manager, private=False):
             if not isinstance(body, bytes):
                 body = json.dumps(body).encode()
             self.send_response(code)
-            for k, v in {'Content-Type': kind, 'Content-Length': str(len(body)), 'X-Content-SHA256': hashlib.sha256(body).hexdigest(), 'Cache-Control': 'no-store',
+            for k, v in {'Content-Type': kind, 'Content-Length': str(len(body)), 'X-Content-SHA256': hashlib.sha256(body).hexdigest(), 'Cache-Control': 'public, max-age=31536000, immutable' if kind.startswith('font/') else 'no-store',
                          'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
                          'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; style-src 'self' https://use.typekit.net https://p.typekit.net; font-src 'self' https://use.typekit.net; script-src 'self'; frame-ancestors 'none'"}.items():
                 self.send_header(k, v)
@@ -100,13 +104,20 @@ def handler_for(manager, private=False):
 
         def do_GET(self):
             path = urlparse(self.path).path
+            if path == '/typography-state':
+                return self.send(200, {'revision':typography.snapshot()['revision']})
+            if path == '/typography.css':
+                return self.send(200, typography.css(), 'text/css')
+            if path.startswith('/fonts/'):
+                try:return self.send(200, typography.asset(path[7:]), 'font/'+path.rsplit('.',1)[-1])
+                except (ValueError,OSError):return self.send(404, {'error':'Font not found'})
             if not private and manager.config.invite_key and not self.visitor():
-                allowed = {'/': 'locked.html', '/unlock.js': 'unlock.js', '/style.css': 'style.css'}
+                allowed = {'/': 'locked.html', '/unlock.js': 'unlock.js', '/style.css': 'style.css', '/typography.js':'typography.js'}
                 if path in allowed:
                     file = WEB / allowed[path]
                     return self.send(200, file.read_bytes(), mimetypes.guess_type(file.name)[0] or 'text/plain')
                 return self.send(401, {'error': 'Tap the exhibition NFC tag to unlock uploads.'})
-            static = {'/': 'dashboard.html' if private else 'upload.html', '/style.css': 'style.css',
+            static = {'/': 'dashboard.html' if private else 'upload.html', '/style.css': 'style.css', '/typography.js':'typography.js',
                       '/client.js': 'dashboard.js' if private else 'upload.js'}
             if not private:
                 static['/unlock.js'] = 'unlock.js'
@@ -129,6 +140,8 @@ def handler_for(manager, private=False):
                     return self.send(200, {'accepting': accepting, 'cloud_sync': 'not verified'})
             if private and not self.admin():
                 return self.send(401, {'error': 'Open the private control link on this Mac'})
+            if private and path == '/api/typography':
+                return self.send(200, typography.snapshot())
             if private and path == '/api/host-info':
                 return self.send(200,getattr(manager,'host_info',{'mode':'local'}))
             if private and path == '/api/buffer':
@@ -198,7 +211,7 @@ def handler_for(manager, private=False):
             if not private and not self.visitor():
                 return self.send(401, {'error': 'Tap the exhibition NFC tag to unlock uploads.'})
             if private:
-                if path not in ('/api/action','/api/display-action') or not self.admin():
+                if path not in ('/api/action','/api/display-action','/api/typography','/api/fonts','/api/fonts/refresh') or not self.admin():
                     return self.send(403, {'error': 'Private controls'})
             elif path not in ('/upload', '/claim-upload', '/release-upload'):
                 return self.send(404, {'error': 'Not found'})
@@ -222,9 +235,9 @@ def handler_for(manager, private=False):
                 if self.headers.get('Transfer-Encoding'):
                     raise ValueError('Chunked requests are unsupported')
                 length = int(self.headers.get('Content-Length', '0'))
-                limit = 4096 if private else manager.config.max_bytes
+                limit = MAX_FONT if private and path == '/api/fonts' else 4096 if private else manager.config.max_bytes
                 if not 0 < length <= limit:
-                    return self.send(413, {'error': 'Photo exceeds the upload limit'})
+                    return self.send(413, {'error': 'Font exceeds the 12 MB upload limit' if path=='/api/fonts' else 'Request exceeds the upload limit' if private else 'Photo exceeds the upload limit'})
                 if not private:
                     # No trust in forwarded headers: bounded global origin budget plus per-peer budget.
                     # Cloudflare traffic shares loopback; configure edge rate rules for per-visitor limits.
@@ -254,10 +267,16 @@ def handler_for(manager, private=False):
                     chunks.append(chunk)
                     remaining -= len(chunk)
                 raw = b''.join(chunks)
+                if private and path == '/api/fonts':
+                    return self.send(201, typography.upload(raw))
+                if private and path == '/api/fonts/refresh':
+                    return self.send(200, typography.refresh_adobe())
                 if private:
                     data = json.loads(raw)
                     if not isinstance(data, dict):
                         raise ValueError('Expected an object')
+                    if path=='/api/typography':
+                        return self.send(200, typography.save(data))
                     if path=='/api/display-action':
                         with manager.lock:
                             try:

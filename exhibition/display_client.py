@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from .remote import RemoteModels, RemoteHTTPError
 from .server import BoundedServer, WEB
 from .settings import private_write
+from .typography import Typography, MAX_FONT
 
 
 class DisplayCache:
@@ -25,6 +26,8 @@ class DisplayCache:
         self.lock=threading.RLock();self.last_press=0;self.online=False;self.error=None;self.verified_host=False;self.dashboard={'jobs':[],'paused':False,'iterations':6,'submissions':0,'generated_images':0,'current_iteration':0,'archive_bytes':0,'free_bytes':0,'archive':'On the PC','archive_status':'PC connection pending','gateway':'On the PC','cloud_sync':'not verified','processing_enabled':True}
         file=self.work/'state.json'
         self.state=json.loads(file.read_text()) if file.exists() else {'session':None,'revealed':0,'status':'idle','frames':{},'outbox':[]}
+        self.typography=Typography(self.work/'typography')
+        self.typography_sync_lock=threading.RLock();self.next_typography_sync=0
         self.done=threading.Event()
     def save(self):private_write(self.work/'state.json',json.dumps(self.state).encode())
     def frame_path(self,jid,index):
@@ -95,7 +98,31 @@ class DisplayCache:
                 if self.state['session']!=jid:return
                 private_write(file,raw);self.state['frames'][str(index)]=meta;self.save()
         dashboard=json.loads(self.remote.request('/api/dashboard',timeout=5))
+        self.sync_typography()
         with self.lock:self.dashboard=dashboard;self.online=True;self.error=None;self.save()
+    def sync_typography(self,force=False):
+        with self.typography_sync_lock:
+            if not force and time.monotonic()<self.next_typography_sync:return
+            self._sync_typography()
+            self.next_typography_sync=time.monotonic()+3
+    def _sync_typography(self):
+        data=json.loads(self.remote.request('/api/typography',timeout=5))
+        if data==self.typography.snapshot():return
+        for font in data['fonts']:
+            if font['source']!='upload':continue
+            name=font['file']
+            if not re.fullmatch(r'[a-f0-9]{64}\.(ttf|otf|woff)',name):raise ValueError('Invalid PC font asset')
+            file=self.typography.root/'fonts'/name
+            if not file.exists() or hashlib.sha256(file.read_bytes()).hexdigest()!=name.split('.')[0]:
+                raw=self.remote.request('/fonts/'+name,timeout=15)
+                if len(raw)>MAX_FONT or hashlib.sha256(raw).hexdigest()!=name.split('.')[0]:raise ValueError('Font checksum mismatch')
+                private_write(file,raw)
+        with self.typography.lock:
+            self.typography.data=data;self.typography.persist()
+    def typography_action(self,path,raw):
+        result=json.loads(self.remote.request(path,raw,'application/octet-stream' if path=='/api/fonts' else 'application/json',timeout=30))
+        self.sync_typography(force=True)
+        return result
     def worker(self):
         while not self.done.is_set():
             try:self.sync_once()
@@ -122,17 +149,24 @@ def handler_for(cache,token):
         def send(self,code,raw,kind='application/json'):
             if not isinstance(raw,bytes):raw=json.dumps(raw).encode()
             self.send_response(code)
-            for k,v in {'Content-Type':kind,'Content-Length':str(len(raw)),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; img-src 'self' blob:; style-src 'self' https://use.typekit.net https://p.typekit.net; font-src 'self' https://use.typekit.net; script-src 'self'; frame-ancestors 'none'"}.items():self.send_header(k,v)
+            for k,v in {'Content-Type':kind,'Content-Length':str(len(raw)),'Cache-Control':'public, max-age=31536000, immutable' if kind.startswith('font/') else 'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; img-src 'self' blob:; style-src 'self' https://use.typekit.net https://p.typekit.net; font-src 'self' https://use.typekit.net; script-src 'self'; frame-ancestors 'none'"}.items():self.send_header(k,v)
             self.end_headers();self.wfile.write(raw)
         def admin(self):return secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+token)
         def do_GET(self):
             path=urlparse(self.path).path
             static={'/':'dashboard.html','/display':'display.html','/image':'display.html','/text':'display.html','/combined':'display.html','/client.js':'dashboard.js','/display.js':'display.js','/fullscreen.js':'fullscreen.js','/style.css':'style.css'}
+            if path=='/typography-state':return self.send(200,{'revision':cache.typography.snapshot()['revision']})
+            if path=='/typography.css':return self.send(200,cache.typography.css(),'text/css')
+            if path.startswith('/fonts/'):
+                try:return self.send(200,cache.typography.asset(path[7:]),'font/'+path.rsplit('.',1)[-1])
+                except (OSError,ValueError):return self.send(404,{'error':'Font not found'})
+            if path=='/typography.js':return self.send(200,(WEB/'typography.js').read_bytes(),'text/javascript')
             if path in static:
                 file=WEB/static[path];kind='text/html' if file.suffix=='.html' else 'text/css' if file.suffix=='.css' else 'text/javascript'
                 return self.send(200,file.read_bytes(),kind)
             if not self.admin():return self.send(401,{'error':'Open the local display link from the launcher'})
             try:
+                if path=='/api/typography':return self.send(200,cache.typography.snapshot())
                 if path=='/api/buffer':
                     with cache.lock:
                         return self.send(200,{'session':cache.state['session'],'revealed':cache.state['revealed'],
@@ -155,12 +189,16 @@ def handler_for(cache,token):
                 self.send(404,{'error':'Not found'})
             except (OSError,ValueError) as error:self.send(503,{'error':str(error)})
         def do_POST(self):
-            if urlparse(self.path).path!='/api/action':return self.send(404,{'error':'Not found'})
+            path=urlparse(self.path).path
+            if path not in ('/api/action','/api/typography','/api/fonts','/api/fonts/refresh'):return self.send(404,{'error':'Not found'})
             if not self.admin():return self.send(401,{'error':'Private display controls'})
             try:
                 length=int(self.headers.get('Content-Length','0'))
-                if self.headers.get('Transfer-Encoding') or not 0<length<=4096:raise ValueError('Invalid request')
-                data=json.loads(self.rfile.read(length))
+                if self.headers.get('Transfer-Encoding') or not 0<length<=(MAX_FONT if path=='/api/fonts' else 4096):raise ValueError('Invalid request')
+                raw=self.rfile.read(length)
+                if len(raw)!=length:raise ValueError('Incomplete upload')
+                if path!='/api/action':return self.send(200,cache.typography_action(path,raw))
+                data=json.loads(raw)
                 if not isinstance(data,dict):raise ValueError('Invalid action')
                 return self.send(200,{'ok':True,**cache.action(data)})
             except (OSError,ValueError,RuntimeError) as error:self.send(503,{'error':str(error)})

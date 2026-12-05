@@ -45,3 +45,5 @@
 /* Gridlite PE Variable: latest artist-selected Adobe axes. */
 :root{--interface-font:"gridlite-pe-variable",sans-serif;--font-back:1;--font-elsh:3;--font-rect:1;--font-weight-axis:900;font-family:var(--interface-font);font-variation-settings:"BACK" var(--font-back),"ELSH" var(--font-elsh),"RECT" var(--font-rect),"wght" var(--font-weight-axis)}
 button,input,select,textarea{font-family:inherit;font-variation-settings:inherit}
+
+.typography-panel{margin:2rem 0;padding:1.2rem;border:1px solid #343743;border-radius:20px}.font-preview{font-size:32px;overflow-wrap:anywhere;padding:1rem;border:1px solid #343743;border-radius:12px}.font-control{display:grid;grid-template-columns:minmax(150px,1fr) minmax(100px,2fr) 100px;align-items:center;gap:12px;margin:12px 0}.font-control input{width:100%;min-width:0;box-sizing:border-box}.typography-panel select{max-width:100%}.typography-panel button{margin:6px}.typography-panel input[type=file]{max-width:100%}@media(max-width:600px){.font-control{grid-template-columns:1fr 80px}.font-control span{grid-column:1/-1}}

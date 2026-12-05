@@ -70,6 +70,7 @@ if(document.fonts){
  document.fonts.ready.then(()=>requestAnimationFrame(fitText));
  document.fonts.addEventListener('loadingdone',()=>requestAnimationFrame(fitText));
 }
+document.addEventListener('typographychange',()=>requestAnimationFrame(fitText));
 window.addEventListener('resize',()=>requestAnimationFrame(fitText));
 document.addEventListener('fullscreenchange',()=>requestAnimationFrame(fitText));
 document.addEventListener('webkitfullscreenchange',()=>requestAnimationFrame(fitText));

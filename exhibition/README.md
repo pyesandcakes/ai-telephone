@@ -250,11 +250,36 @@ or app changes are required. The root radar sketch is unchanged.
 
 ## Exhibition typography
 
-All exhibition pages load Adobe Fonts web project `iks5fbc` and use
-`gridlite-pe-variable`, with BACK 1, ELSH 3, RECT 1 and wght 900. These are the
-default exhibition settings.
-Edit the `--font-*` variables at the end of `web/style.css` to change the axes.
-Adobe hosts the fonts: they need network access for first loading and fall back
-to sans-serif if unavailable. No Adobe font binaries are bundled or self-hosted.
-The PC server and local Mac client allow only the required Adobe CSS/font hosts
-in their existing content policy. HDMI captions refit after fonts finish loading.
+Open **Typography** on the operator page. Choose a font, adjust its preview, then
+click **Save typography**. Saving updates the operator, visitor and image/text
+screens automatically (usually within three seconds; the Mac must be connected
+to the PC to receive changes). Unsaved slider changes affect only the preview.
+**Reset preview** restores the last saved choice.
+
+Adobe web project `iks5fbc` starts with Gridlite PE Variable: BACK 1, ELSH 3,
+RECT 1, wght 900. Gridlite exposes Background, Shape (1–4), Rectangle and Weight.
+**Refresh Adobe project** discovers faces published to that same web project.
+Custom axes are read from the font's OpenType metadata, not guessed from its CSS
+weight declaration. Regular fonts expose their available style choices instead.
+Text scale (0.5–2), line height (0.8–2.5) and letter spacing (-0.1–0.5 em) also
+have preview controls. Long display captions still shrink to fit their frame.
+
+**Add a font to the PC library** accepts TTF, OTF and WOFF up to 12 MB each,
+including variable fonts. WOFF2 and font collections are unsupported: use the
+individual TTF/OTF source instead. Each uploaded face becomes a named picker
+option; uploading the same file twice reuses its existing option. The library
+holds up to 32 uploaded faces. Upload fonts licensed for web use.
+
+The authenticated operator upload travels to the PC even when opened on the Mac.
+Settings/catalog are saved in `<PC work folder>/typography/typography.json`;
+font binaries use content-addressed filenames below its `fonts/` directory.
+They survive restarts and are outside the repository and visitor archive. Back
+up this directory to preserve the library. Uploaded fonts are served to visitor
+and display browsers as normal webfont assets. The Mac verifies/caches them for
+offline playback; changing settings or adding files requires a PC connection.
+
+Adobe continues to host its own font binaries. Refreshing the catalog inspects
+metadata in memory; no Adobe binaries are saved or self-hosted. Adobe fonts need
+network access for their first browser load; uploaded fonts need no Adobe
+connection. The existing content policy remains restricted to self and Adobe's
+required CSS/font hosts. Display captions refit after stylesheet or font loading.
