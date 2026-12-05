@@ -21,7 +21,7 @@ def build(target, output):
     files.extend(sorted(p for p in (BASE / "exhibition").rglob("*")
                             if p.is_file() and "__pycache__" not in p.parts
                             and not any(part.startswith(".") for part in p.relative_to(BASE).parts)
-                            and p.suffix in {".py", ".md", ".txt", ".html", ".css", ".js", ".png", ".yml", ".cmd", ".cjs"}))
+                            and p.suffix in {".py", ".md", ".txt", ".html", ".css", ".js", ".png", ".yml", ".cmd", ".cjs", ".ini", ".cpp", ".h"}))
     patterns = ("*.command",) if target == "Mac" else ("*.cmd", "*.ps1")
     for pattern in patterns:
         files.extend(sorted(BASE.glob(pattern)))

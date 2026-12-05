@@ -274,3 +274,25 @@ the preview lacked durable source frames; the HTTP/browser harnesses use complet
 fixtures and passed. Actual physical HDMI and Windows GPU timing remain manual
 checks after applying the update. No live PC, visitor session, tunnel or credentials
 were changed.
+
+
+## Classic ESP32 BLE button — 2026-12-05
+
+Added a standalone PlatformIO project under hardware/ble-button without modifying
+the root platformio.ini or src/main.cpp radar sketch. Espressif32 6.12.0 selects
+Arduino-ESP32 2.0.17 and its built-in BLE library; no third-party keyboard library
+is needed. The device advertises as AI Telephone Button, uses bonded encrypted
+HID keyboard reports, and requests a 15–30 ms connection interval (host-controlled).
+Default dry-contact switch wiring: GPIO27 to GND with INPUT_PULLUP. Status LED is
+disabled until a suitable output is explicitly configured. Battery level is not
+measured. No Wi-Fi credentials, application tokens or model changes are involved.
+
+Native C++ state tests passed for 25 ms debounce, one 35 ms key pulse, no held
+repeat, 650 ms spam/cooldown discard, disconnected presses, reconnect-held, boot-
+held and unsigned millis rollover. A successful ESP32 release build used 39,132
+bytes static RAM and 1,132,185 bytes flash. The final HID-info flags use 0x02
+(normally connectable without claiming remote wake); the final rebuild also passed. No hardware upload was performed.
+Physical pairing, automatic Mac reconnection, bank runtime/range, and end-to-end
+latency remain hardware checks. HID notification subscription is not proof of
+browser focus, prepared-frame availability or display success. Existing application
+Space handling/650 ms lockout is unchanged.
