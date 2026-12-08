@@ -135,7 +135,6 @@ class MainActivity : Activity() {
         val value = results.take(10).mapNotNull { (it as? Map<*,*>)?.get("VALUE") as? String }
             .firstOrNull { it.replace(Regex("[\\s-]"),"").matches(Regex("[0-9]{40}")) }
         if (value != null) {
-            prefs.edit().putBoolean("cameraScan",true).apply()
             receiveScan(value)
         } else emit("scan-error",JSONObject().put("message","That is not a collection ticket. Scan the full barcode."))
     }
@@ -255,7 +254,6 @@ class MainActivity : Activity() {
     inner class Bridge {
         @JavascriptInterface fun camera() { main.post { cameraScan() } }
         @JavascriptInterface fun scan() {
-            if (prefs.getBoolean("cameraScan",true)) { main.post { cameraScan() }; return }
             worker.execute {
                 try {
                     val service = scanService ?: throw IllegalStateException("Scanner service unavailable. Use the device trigger or enter the code.")
@@ -264,7 +262,7 @@ class MainActivity : Activity() {
                     service.stop()
                     service.scan()
                     emit("scan-started",JSONObject().put("model",model))
-                    main.postDelayed({ try { scanService?.stop() } catch (_: Exception) { } },7000)
+                    main.postDelayed({ try { scanService?.stop() } catch (_: Exception) { } },15000)
                 } catch (e: Exception) { emit("scan-error",JSONObject().put("message",e.message ?: "Scanner unavailable.")) }
             }
         }

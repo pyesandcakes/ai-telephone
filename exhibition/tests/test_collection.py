@@ -130,4 +130,23 @@ class CollectionTests(unittest.TestCase):
             result=zxingcpp.read_barcode(image)
             self.assertIsNotNone(result);self.assertEqual(result.text,ticket_code(receipt))
 
+    def test_browser_barcode_decodes_independently(self):
+        import shutil
+        import subprocess
+        try:import zxingcpp
+        except ImportError:self.skipTest('Optional independent barcode decoder not installed')
+        if not shutil.which('node'):self.skipTest('Optional Node browser harness not installed')
+        source=Path(__file__).parents[1]/'web'/'upload.js'
+        script="""const fs=require('fs'),vm=require('vm');const s=fs.readFileSync(process.argv[1],'utf8');const a=s.indexOf('function linearTicket(code)'),b=s.indexOf('function renderTicket()',a);const c={encodeURIComponent};vm.createContext(c);vm.runInContext(s.slice(a,b),c);process.stdout.write(decodeURIComponent(c.linearTicket(process.argv[2]).split(',').slice(1).join(',')));"""
+        for receipt in ('0'*32,'f'*32,self.jid):
+            code=ticket_code(receipt)
+            svg=subprocess.run(['node','-e',script,str(source),code],check=True,capture_output=True,text=True).stdout
+            root=ET.fromstring(svg);_,_,w,h=map(int,root.attrib['viewBox'].split())
+            image=Image.new('RGB',(w*4,h*4),'white');draw=ImageDraw.Draw(image)
+            for rect in root.findall('.//{http://www.w3.org/2000/svg}g/{http://www.w3.org/2000/svg}rect'):
+                x,y,width,height=[int(rect.attrib[k])*4 for k in ('x','y','width','height')]
+                draw.rectangle((x,y,x+width-1,y+height-1),fill='black')
+            result=zxingcpp.read_barcode(image)
+            self.assertIsNotNone(result);self.assertEqual(result.text,code)
+
 if __name__=='__main__':unittest.main()

@@ -51,3 +51,5 @@ button,input,select,textarea{font-family:inherit;font-variation-settings:inherit
 .visitor [hidden]{display:none!important}.visitor #ticket{width:100%;text-align:center;animation:ticket-arrival .35s ease both}.visitor #barcode{width:100%;height:auto;display:block;background:white;border-radius:8px}.visitor #ticket p{font-size:14px;margin:22px 0 0}.rings[data-state=received]::after{animation:arrival-mark .3s .8s both,arrival-fade .3s 1.25s forwards}@keyframes arrival-fade{to{opacity:0}}@keyframes ticket-arrival{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){.visitor #ticket{animation:none}}
 
 .visitor #barcode{max-width:280px;margin:0 auto}
+
+.visitor .ticket-switch{display:block;width:100%;margin:0 auto;padding:0;border:0;border-radius:8px;background:transparent}.visitor #ticket[data-format=barcode] #barcode{max-width:none;border-radius:0}.visitor.barcode-ticket{max-width:100%;padding-left:24px;padding-right:24px}.visitor #ticket[data-format=barcode]{max-width:900px}.visitor .ticket-switch:focus-visible{outline:2px solid #b7e5c8;outline-offset:6px}

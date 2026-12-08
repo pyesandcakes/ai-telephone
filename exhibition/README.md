@@ -1,6 +1,6 @@
 # AI Telephone Exhibition Mode
 
-SUNMI collection: confirmed uploads now end with a persistent QR ticket. The
+SUNMI collection: confirmed uploads now end with a persistent barcode ticket (tap it for QR fallback). The
 operator scans it on the Android terminal, the visitor selects a generated image,
 and the PC renders the exact receipt preview for native SUNMI printing. Collection
 uses committed local archives and works after playback cleanup. See

@@ -7,10 +7,13 @@ It uses the native SUNMI printer library and scanner service, not RawBT.
 ## Visitor and operator flow
 
 After a confirmed upload, the existing send animation/checkmark fades into a
-QR ticket and “Redeem your token at the end.” The QR contains the
+barcode ticket and “Redeem your token at the end.” The barcode contains the
 existing random 128-bit receipt ID encoded as exactly 40 decimal digits. It does
 not encode images or personal information. No second token database is required.
-The QR has error correction, quiet zones and a readable recovery code. A Code 128 encoder remains available for diagnostics.
+The default ticket is Code 128 subset C with expanded quiet zones and the full
+128-bit token. Tap the ticket to switch to QR and tap again to return; the chosen
+format survives reloads. No extra visible instruction or button is added.
+Rotate a narrow phone to landscape if more barcode width is needed.
 
 The accepted receipt and downloaded barcode are saved in browser local storage.
 Closing the installation turn does not remove them. A reload/tab reopen can
@@ -58,19 +61,18 @@ they are never supplied to the WebView, logged, or included in backups.
 Certificate verification is enabled and redirects are refused. No certificate
 or Cloudflare security bypass is implemented.
 
-**Scan code** opens SUNMI OS's built-in native camera-scanning module by default,
-which was verified with the visitor QR ticket. The app also listens to SUNMI's
-hardware scan-result broadcast and accepts keyboard-style numeric output.
-**Operator → Camera scan** provides direct access to the same camera module.
-No extra scanner application is installed. The native scan-engine service binding
-and trigger implementation are retained for compatible 1D codes/firmware.
-Scanner output must contain the complete 40-digit code; disable custom prefixes
-or suffixes that alter the data. Use Enter code for manual recovery.
+**Scan code** triggers the native 1D engine for up to fifteen seconds. The scanner's
+hardware key/broadcast and numeric keyboard output are also supported. The full
+collection barcode was physically read in SUNMI's test screen and in this app,
+where it reopened the real PC image gallery. The wider bars and expanded quiet
+zones were important to this test. Use **Operator → Camera scan** for QR fallback;
+this invokes SUNMI OS's existing native scanning module rather than another app.
+The phone can show QR by tapping its ticket once.
 
-The V2 Pro standard model has a 1D engine, so hardware QR support is not assumed. Physical testing on this device found that the long 1D barcode did not decode
-from the displayed screen, while the QR read successfully through SUNMI's camera
-module and opened the gallery. The visitor interface therefore shows only a QR
-ticket. The hardware trigger path remains available for compatible codes.
+Scanner output must contain the complete 40-digit code; disable custom prefixes
+or suffixes that alter the data. Use Enter code for manual recovery. Decoder limits
+on the tested device were 1–80 characters and Code 128/broadcast output were
+already enabled; those settings were inspected, not reset.
 
 ## Printing and recovery
 

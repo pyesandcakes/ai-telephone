@@ -75,3 +75,38 @@ physical paper/network-failure exercises were not newly tested here. Restart,
 duplicate-print, corruption and authorization behavior were exercised in software.
 The current UI uses a system-font fallback on old WebView rather than claiming
 support for the site's variable font. See the setup guide for a local receipt font.
+
+
+## Follow-up — barcode default and live PC, 8 December
+
+The barcode was retested at Bruno's request. Code 128 was enabled, its length
+range was 1–80, and broadcast output was already enabled. No decoder configuration
+was reset. A 12-digit diagnostic barcode read successfully using SUNMI's own test
+screen and the physical side trigger. A wider full 40-digit collection token with
+expanded quiet zones then read successfully too; Bruno confirmed both results.
+
+The app was updated to use the hardware scan engine by default, with a fifteen-
+second trigger window. QR remains accessible through the native SUNMI camera
+module. The visitor page now renders the full Code 128 token locally, using the
+numeric ticket value already returned by the existing API; it requires no new
+server route or shorter token. Tapping the ticket switches between barcode and
+QR, and the format preference survives reload. No additional visible page copy is
+introduced. An independent ZXing decoder verified the exact browser encoder,
+including leading-zero and maximum-value session IDs. All eleven collection
+cases passed on Python 3.11/Pillow 11.3, and the six browser suites passed again.
+Android build/lint passed after selecting the hardware default.
+
+The PC was updated in a separate Windows chat, retaining a newer local vision
+recovery fix and a Windows HTTP error-response fix. The Mac development branch
+and initial full ZIP do not contain those Windows-only fixes. Apply the small
+barcode-default visitor-page patch to that installation rather than replacing
+its server/model files from the original full package.
+
+Live acceptance completed: the new collection credential authenticated through
+Cloudflare; the SUNMI loaded the latest completed PC session's images, Bruno
+selected/previewed/printed a real receipt and confirmed it matched, and the app
+recorded no unconfirmed print afterward. Finally, a physical full-length barcode
+scan in the AI Telephone app reopened the same live PC gallery, confirmed by
+Bruno. No new AI inference was needed for these retrieval tests. Live visitor-page
+barcode-default deployment and a new phone upload still require the web patch
+on the Windows installation; they are not inferred from the live terminal test.
