@@ -105,7 +105,7 @@ def uploader_python():
         python = environment_python(folder)
         if not python.is_file():
             setup_run([sys.executable, '-m', 'venv', folder])
-    ready = subprocess.run([str(python), '-c', 'from PIL import Image; import pillow_heif'],
+    ready = subprocess.run([str(python), '-c', 'from PIL import Image; import pillow_heif, qrcode'],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if ready.returncode:
         setup_run([str(python), '-m', 'pip', 'install', '-r', BASE / 'exhibition/requirements-upload.txt'])
