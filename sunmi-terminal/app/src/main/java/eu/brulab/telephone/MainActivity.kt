@@ -322,9 +322,12 @@ class MainActivity : Activity() {
                     request(JSONObject().put("operation","state").put("ticket",data.getString("ticket")).put("job",data.getString("job")).put("state","printing"))
                     require(prefs.edit().putString("pending",data.toString()).commit()) { "Could not save print recovery state." }
                     attempted = true
-                    // 8 dots/mm; conservative 40 mm/s estimate, including initial feed.
-                    // Completion remains controlled by the printer callback, never this estimate.
-                    emit("printing",JSONObject().put("duration_ms",maxOf(2500L,totalRows*1000/320+1200)))
+                    // Raster images print much slower than text. Start conservatively and learn
+                    // from successful physical completion callbacks on this terminal.
+                    val msPerRow = prefs.getFloat("print_ms_per_row",14f).coerceIn(3f,150f)
+                    val estimatedDuration = (totalRows*msPerRow).toLong()+2000L
+                    val printStartedAt = android.os.SystemClock.elapsedRealtime()
+                    emit("printing",JSONObject().put("duration_ms",estimatedDuration.coerceIn(12000L,900000L)))
                     service.enterPrinterBuffer(true)
                     for (bytes in bitmaps) {
                         val bitmap = BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: throw IllegalStateException("Invalid receipt bitmap.")
@@ -343,6 +346,11 @@ class MainActivity : Activity() {
                     fun finish(state: String, message: String) {
                         if (!settled.compareAndSet(false,true)) return
                         worker.execute {
+                            if (state == "printed" && totalRows > 0) {
+                                val observed = ((android.os.SystemClock.elapsedRealtime()-printStartedAt).toFloat()/totalRows).coerceIn(3f,150f)
+                                val calibrated = if (prefs.contains("print_ms_per_row")) msPerRow*0.4f+observed*0.6f else observed
+                                prefs.edit().putFloat("print_ms_per_row",calibrated).apply()
+                            }
                             var reported = false
                             try { request(JSONObject().put("operation","state").put("ticket",data.getString("ticket")).put("job",data.getString("job")).put("state",state)); reported = true } catch (_: Exception) { }
                             if (state == "printed" && reported) prefs.edit().remove("pending").commit()
