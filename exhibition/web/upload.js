@@ -4,6 +4,7 @@ let submitted = false;
 let active = null;
 let lastError = '';
 const savedKey = 'exhibition-upload';
+const ticketKey = 'exhibition-collection-ticket';
 if(new URLSearchParams(location.hash.slice(1)).has('invite'))history.replaceState(null,'',location.pathname);
 function remember(){sessionStorage.setItem(savedKey,JSON.stringify(active));}
 function status(message, visible=false){$('status').textContent=message;$('status').classList[visible?'remove':'add']('sr-only');}
@@ -26,10 +27,24 @@ async function intakeState(){
   }catch{if(!submitted){$('choose').disabled=true;$('choose').textContent='Reconnecting…';}}
   setTimeout(intakeState,2000);
 }
+function showTicket(receipt){
+  if(!active||active.receipt!==receipt)return;
+  $('ticket').hidden=false;document.querySelector('.rings').hidden=true;$('choose').hidden=true;
+  // Persist the SVG itself so a closed tab/reload can restore the ticket without a network.
+  if(active.barcode){$('barcode').src=active.barcode;return;}
+  get('/ticket/'+receipt+'.svg').then(r=>{if(!r.ok)throw Error();return r.text();}).then(svg=>{
+    if(!active||active.receipt!==receipt)return;
+    active.barcode='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+    $('barcode').src=active.barcode;
+    try{localStorage.setItem(ticketKey,JSON.stringify({receipt:receipt,barcode:active.barcode}));}catch{}
+  }).catch(()=>{status('Ticket could not load. Keep this page open and reconnect.',true);setTimeout(()=>showTicket(receipt),3000);});
+}
 function accepted(receipt){
   active.receipt=receipt;remember();$('progress').hidden=true;
+  try{localStorage.setItem(ticketKey,JSON.stringify({receipt:receipt}));}catch{}
   document.querySelector('.rings').dataset.state='received';$('choose').textContent='Photo sent';
   $('transfer-card').classList.add('sent');status('It’s in. Watch the installation.');watch(receipt);
+  setTimeout(()=>showTicket(receipt),1600);
 }
 function failed(message){
   const key=active&&active.key;
@@ -87,13 +102,13 @@ async function watch(receipt){
   if(!active||active.receipt!==receipt)return;
   try{
     const r=await get('/status/'+receipt);if(!r.ok)throw Error();const d=await r.json();
-    if(d.closed){lastError='';idle();$('transfer-card').hidden=true;status('Ready for a new turn.');intakeState();return;}
+    if(d.closed){status('Redeem your token at the end.');showTicket(receipt);return;}
     const needsHelp=['error','interrupted','rejected','cancelled','stopped'].includes(d.status);
     $('choose').textContent=needsHelp?'Ask the operator':d.status==='completed'?'Your turn · Press the button':'Photo sent · Preparing…';
     status(needsHelp?'Please ask the operator to end or recover this turn.':'Photo accepted. Watch the installation.',needsHelp);
   }catch{$('choose').textContent='Photo sent · Reconnecting…';}
   setTimeout(()=>watch(receipt),2500);
 }
-try{active=JSON.parse(sessionStorage.getItem(savedKey));}catch{sessionStorage.removeItem(savedKey);}
-if(active&&active.key){submitted=true;$('choose').disabled=true;$('photo').disabled=true;if(active.receipt)watch(active.receipt);else reconcile();}
+try{active=JSON.parse(sessionStorage.getItem(savedKey));const savedTicket=JSON.parse(localStorage.getItem(ticketKey));if(!active)active=savedTicket;else if(savedTicket&&savedTicket.receipt===active.receipt)active.barcode=savedTicket.barcode;}catch{sessionStorage.removeItem(savedKey);}
+if(active&&(active.key||active.receipt)){submitted=true;$('choose').disabled=true;$('photo').disabled=true;if(active.receipt){showTicket(active.receipt);watch(active.receipt);}else reconcile();}
 else intakeState();

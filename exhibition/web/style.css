@@ -47,3 +47,7 @@
 button,input,select,textarea{font-family:inherit;font-variation-settings:inherit}
 
 .typography-panel{margin:2rem 0;padding:1.2rem;border:1px solid #343743;border-radius:20px}.font-preview{font-size:32px;overflow-wrap:anywhere;padding:1rem;border:1px solid #343743;border-radius:12px}.font-control{display:grid;grid-template-columns:minmax(150px,1fr) minmax(100px,2fr) 100px;align-items:center;gap:12px;margin:12px 0}.font-control input{width:100%;min-width:0;box-sizing:border-box}.typography-panel select{max-width:100%}.typography-panel button{margin:6px}.typography-panel input[type=file]{max-width:100%}@media(max-width:600px){.font-control{grid-template-columns:1fr 80px}.font-control span{grid-column:1/-1}}
+
+.visitor [hidden]{display:none!important}.visitor #ticket{width:100%;text-align:center;animation:ticket-arrival .35s ease both}.visitor #barcode{width:100%;height:auto;display:block;background:white;border-radius:8px}.visitor #ticket p{font-size:14px;margin:22px 0 0}.rings[data-state=received]::after{animation:arrival-mark .3s .8s both,arrival-fade .3s 1.25s forwards}@keyframes arrival-fade{to{opacity:0}}@keyframes ticket-arrival{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){.visitor #ticket{animation:none}}
+
+.visitor #barcode{max-width:280px;margin:0 auto}

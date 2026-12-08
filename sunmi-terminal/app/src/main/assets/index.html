@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'"><title>AI Telephone</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#08090b;color:#f5f5f7;font:17px sans-serif}button,input{font:inherit}button{border:0;border-radius:28px;padding:15px 24px;background:#f1f3f8;color:#121419;margin:6px;min-height:48px}button:disabled{opacity:.4}.quiet{background:transparent;color:#a8abb5;border:1px solid #303441}header{display:flex;align-items:center;justify-content:space-between;padding:18px 20px}header strong{letter-spacing:.1em;font-size:13px}header button{padding:10px;font-size:12px;min-height:38px}main{padding:18px 22px 40px;text-align:center}h1{font-size:38px;letter-spacing:-.05em;line-height:1.04;margin:22px 0}p{color:#a8abb5;line-height:1.5}.idle{padding-top:5vh}.rings{height:130px;position:relative;margin:25px auto 50px;width:180px}.rings i{position:absolute;border:1px solid rgba(146,156,184,.35);border-radius:50%;width:100px;height:100px;left:40px;top:15px}.rings i:nth-child(2){transform:scale(1.45)}.rings i:nth-child(3){transform:scale(1.9)}[hidden]{display:none!important}.gallery{display:flex;flex-wrap:wrap;margin:20px -6px}.card{width:calc(50% - 12px);padding:0 0 10px;margin:6px;background:#14161b;color:#f5f5f7;border:2px solid #303441;border-radius:12px;overflow:hidden}.card.selected{border-color:#b7e5c8}.card img{width:100%;height:145px;object-fit:cover;display:block;margin-bottom:12px}.card span{font-size:12px}.caption{font-size:14px;text-align:left;overflow-wrap:break-word}.receipt{display:block;width:100%;max-width:384px;margin:20px auto;background:#fff}.message{font-size:14px;min-height:24px;color:#b7e5c8;overflow-wrap:break-word}.actions{padding-top:15px}#manual{width:100%;padding:14px;background:#14161b;color:#f5f5f7;border:1px solid #50566a;border-radius:12px;font-size:15px}#warning{border:1px solid #ed9d9d;border-radius:12px;padding:14px;font-size:14px;color:#ed9d9d}footer{margin-top:24px}.small{font-size:12px}#tools{margin-top:30px;border-top:1px solid #303441;padding-top:15px}
+</style></head><body><header><strong>AI TELEPHONE</strong><button class="quiet" id="settings">Operator</button></header><main>
+<div id="warning" hidden>A previous print may have completed. Check the paper.<br><button class="quiet" id="checked">Paper checked</button></div>
+<section id="scan" class="idle"><div class="rings"><i></i><i></i><i></i></div><h1>Scan your ticket.</h1><p>Choose an interpretation to take with you.</p><button id="trigger">Scan code</button><button class="quiet" id="manual-toggle">Enter code</button><div id="entry" hidden><input id="manual" inputmode="numeric" autocomplete="off" placeholder="Collection code" aria-label="Collection code"><button id="lookup">Find ticket</button></div></section>
+<section id="gallery-screen" hidden><h1>Your interpretations.</h1><p>Select an image.</p><div id="gallery" class="gallery"></div><p id="caption" class="caption"></p><div class="actions"><button class="quiet" id="cancel">Cancel</button><button id="preview" disabled>Preview receipt</button></div></section>
+<section id="preview-screen" hidden><h1>Your receipt.</h1><img id="receipt" class="receipt" alt="Exact receipt print preview"><div class="actions"><button class="quiet" id="back">Back</button><button id="print">Print</button><button id="finish" hidden>Finish</button></div></section>
+<p id="message" class="message" role="status" aria-live="polite"></p>
+<div id="tools" hidden><p class="small">Native SUNMI scanner and printer</p><button class="quiet" id="pair">Connection settings</button><button class="quiet" id="camera">Camera scan</button><button class="quiet" id="diagnostics">Check hardware</button><p class="small">Hardware scan uses the device trigger. No RawBT required.</p></div>
+</main><script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);},pending={},sequence=0,ticket=null,frames=[],selection=null,preview=null,busy=false,view='scan',epoch=0;
+function message(text){$('message').textContent=text||'';}
+function show(name){view=name;$('tools').hidden=true;['scan','gallery-screen','preview-screen'].forEach(function(id){$(id).hidden=id!==name;});window.scrollTo(0,0);}
+function call(data,done){var id=String(++sequence);pending[id]=done;Terminal.call(id,JSON.stringify(data));}
+function operation(name,data,done){data.operation=name;if(!data.ticket)data.ticket=ticket;call(data,done);}
+function reset(){epoch++;ticket=null;frames=[];selection=null;preview=null;busy=false;$('gallery').textContent='';$('receipt').removeAttribute('src');$('caption').textContent='';$('manual').value='';$('preview').disabled=true;$('finish').hidden=true;$('print').hidden=false;$('print').disabled=false;$('back').disabled=false;message('');show('scan');}
+function scan(code){
+ if(busy||view!=='scan')return;code=code.replace(/[\s-]/g,'');if(!/^[0-9]{40}$/.test(code)){message('Enter the complete collection code.');return;}
+ busy=true;ticket=code;message('Finding your images…');var version=++epoch;
+ operation('resolve',{},function(error,data){if(version!==epoch)return;busy=false;if(error){ticket=null;message(error);return;}
+  frames=data.frames||[];if(!frames.length){message('No images are ready yet. Ask the operator, then scan again.');return;}
+  show('gallery-screen');$('gallery').textContent='';selection=null;$('preview').disabled=true;
+  // The original stays in the archive; this gallery offers generated interpretations.
+  var choices=frames.filter(function(f){return f.source==='generated';});
+  if(!choices.length){message('Generated images are not ready yet.');reset();message('Generated images are not ready yet. Scan again shortly.');return;}
+  choices.forEach(function(frame){var button=document.createElement('button');button.className='card';var img=document.createElement('img');img.alt='Interpretation '+(frame.iteration-1);button.appendChild(img);var label=document.createElement('span');label.textContent='IMAGE '+('0'+(frame.iteration-1)).slice(-2);button.appendChild(label);$('gallery').appendChild(button);
+   button.onclick=function(){selection=frame;Array.prototype.forEach.call($('gallery').children,function(c){c.classList.remove('selected');});button.classList.add('selected');$('caption').textContent=frame.caption;$('preview').disabled=false;};
+   operation('image',{iteration:frame.iteration},function(error,result){if(version!==epoch)return;if(!error)img.src='data:image/webp;base64,'+result.image;else message(error);});
+  });message(data.status==='completed'?'':'Showing the images completed so far.');
+ });
+}
+window.nativeEvent=function(event,data){
+ if(event==='response'){var done=pending[data.id];delete pending[data.id];if(done)done(data.error||null,data.data);}
+ if(event==='scan')scan(data.code);
+ if(event==='scan-error')message(data.message);
+ if(event==='scan-started')message('Scanner active. Point it at the barcode.');
+ if(event==='ready'){message(data.configured?'Ready to scan.':'Open Operator to pair this terminal.');$('warning').hidden=!data.uncertain;}
+ if(event==='checked'){$('warning').hidden=true;reset();}
+ if(event==='diagnostics')message('Android '+data.android+' · Printer '+(data.printer===1?'ready':'status '+data.printer)+' · HTTPS '+data.https+'.');
+ if(event==='printed'){
+  busy=false;$('warning').hidden=!data.uncertain;message(data.message);$('back').disabled=false;$('print').hidden=true;$('finish').hidden=false;
+  if(data.ok&&!data.uncertain){setTimeout(function(){reset();},2500);}
+ }
+};
+$('settings').onclick=function(){$('tools').hidden=!$('tools').hidden;};$('pair').onclick=function(){Terminal.settings();};$('diagnostics').onclick=function(){Terminal.diagnostics();};$('checked').onclick=function(){Terminal.clearUncertain();};
+$('trigger').onclick=function(){if(!busy&&view==='scan'){message('Point the scanner at the barcode.');Terminal.scan();}};
+$('camera').onclick=function(){if(!busy){reset();Terminal.camera();}};
+$('manual-toggle').onclick=function(){$('entry').hidden=!$('entry').hidden;if(!$('entry').hidden)$('manual').focus();};$('lookup').onclick=function(){scan($('manual').value);};$('manual').onkeydown=function(e){if(e.keyCode===13)scan($('manual').value);};
+$('cancel').onclick=reset;$('finish').onclick=reset;$('back').onclick=function(){if(!busy){preview=null;show('gallery-screen');}};
+$('preview').onclick=function(){if(!selection||busy)return;busy=true;message('Preparing receipt…');var version=epoch;
+ operation('preview',{iteration:selection.iteration},function(error,data){if(version!==epoch)return;busy=false;if(error){message(error);return;}preview=data;$('receipt').src='data:image/png;base64,'+data.png;$('print').hidden=false;$('print').disabled=false;$('finish').hidden=true;show('preview-screen');message('');});
+};
+$('print').onclick=function(){if(!preview||busy)return;if(!$('warning').hidden){message('Check the previous receipt first.');return;}busy=true;$('print').disabled=true;$('back').disabled=true;message('Printing…');Terminal.print(JSON.stringify({ticket:ticket,job:preview.job,sha256:preview.sha256}));};
+
+})();
+</script></body></html>

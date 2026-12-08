@@ -11,6 +11,7 @@ COMMON_FILES = [
     "capture.py", "build_promo.py", "generate_real_demo.py",
     "build_downloads.py",
     "requirements.txt", "requirements-capture.txt", "requirements-promo.txt",
+    "sunmi-terminal/README.md",
 ]
 
 

@@ -119,6 +119,7 @@ def main():
             print('PC HOST: uploader 127.0.0.1:8780; private controls 127.0.0.1:8781.',flush=True)
             print('New visitor appearance mode: '+config.appearance_mode+' (saved; selectable in operator Settings).',flush=True)
             print('Archive: '+str(config.archive)+'; PC control key file: '+str(key_file),flush=True)
+            print('SUNMI collection key file: '+str(config.work/'collection'/'terminal.key')+' (collection only; keep private).',flush=True)
             print('Use one PC-side tunnel with public upload and Access-protected control hostnames. Stop the old Mac connector before migration.',flush=True)
             if not token_file.exists():print('No saved connector token: start the configured Windows cloudflared service, or restart with --configure-tunnel.',flush=True)
             while not done.wait(1):

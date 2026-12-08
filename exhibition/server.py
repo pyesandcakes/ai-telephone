@@ -38,6 +38,9 @@ class BoundedServer(ThreadingHTTPServer):
 
 
 def handler_for(manager, private=False):
+    from .collection import Collection, ticket_code, ticket_svg
+    if not hasattr(manager, 'collection'):
+        manager.collection = Collection(manager)
     from .typography import Typography, MAX_FONT
     typography = getattr(manager, 'typography', None)
     if typography is None:
@@ -56,7 +59,7 @@ def handler_for(manager, private=False):
             self.send_response(code)
             for k, v in {'Content-Type': kind, 'Content-Length': str(len(body)), 'X-Content-SHA256': hashlib.sha256(body).hexdigest(), 'Cache-Control': 'public, max-age=31536000, immutable' if kind.startswith('font/') else 'no-store',
                          'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
-                         'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; style-src 'self' https://use.typekit.net https://p.typekit.net; font-src 'self' https://use.typekit.net; script-src 'self'; frame-ancestors 'none'"}.items():
+                         'Content-Security-Policy': "default-src 'self'; img-src 'self' blob: data:; style-src 'self' https://use.typekit.net https://p.typekit.net; font-src 'self' https://use.typekit.net; script-src 'self'; frame-ancestors 'none'"}.items():
                 self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
@@ -126,11 +129,19 @@ def handler_for(manager, private=False):
             if path in static:
                 p = WEB / static[path]
                 return self.send(200, p.read_bytes(), mimetypes.guess_type(p.name)[0] or 'text/plain')
+            ticket = re.fullmatch(r'/ticket/([a-f0-9]{32})(\.svg)?', path)
+            if not private and ticket:
+                with manager.lock:
+                    if ticket[1] not in manager.jobs:
+                        return self.send(404, {'error':'Ticket not found'})
+                if ticket[2]:
+                    return self.send(200, ticket_svg(ticket[1]), 'image/svg+xml')
+                return self.send(200, {'ticket':ticket_code(ticket[1])})
             if not private and path == '/upload-state':
                 try:
                     with manager.lock:
                         receipt = manager.upload_receipt(self.headers.get('X-Upload-Key'))
-                        return self.send(200, {'receipt': receipt})
+                        return self.send(200, {'receipt': receipt, 'ticket':ticket_code(receipt) if receipt else None})
                 except ValueError as exc:
                     return self.send(400, {'error': str(exc)})
             if path == '/health':
@@ -211,7 +222,9 @@ def handler_for(manager, private=False):
             if not private and not self.visitor():
                 return self.send(401, {'error': 'Tap the exhibition NFC tag to unlock uploads.'})
             if private:
-                if path not in ('/api/action','/api/display-action','/api/typography','/api/fonts','/api/fonts/refresh') or not self.admin():
+                collection_request = path == '/api/collection'
+                collection_auth = secrets.compare_digest(self.headers.get('Authorization',''), 'Bearer '+manager.collection.key)
+                if not (collection_request and collection_auth) and (path not in ('/api/action','/api/display-action','/api/typography','/api/fonts','/api/fonts/refresh') or not self.admin()):
                     return self.send(403, {'error': 'Private controls'})
             elif path not in ('/upload', '/claim-upload', '/release-upload'):
                 return self.send(404, {'error': 'Not found'})
@@ -222,7 +235,9 @@ def handler_for(manager, private=False):
                         manager.release_upload(upload_key)
                         return self.send(200, {'released': True})
                     try:
-                        return self.send(200, manager.claim_upload(upload_key))
+                        result = manager.claim_upload(upload_key)
+                        if result.get('receipt'): result['ticket'] = ticket_code(result['receipt'])
+                        return self.send(200, result)
                     except ValueError as exc:
                         return self.send(409, {'error': str(exc)})
                 if not private:
@@ -231,7 +246,7 @@ def handler_for(manager, private=False):
                     except ValueError as exc:
                         return self.send(409, {'error': str(exc)})
                     if receipt:
-                        return self.send(201, {'receipt': receipt, 'status': manager.jobs[receipt]['status']})
+                        return self.send(201, {'receipt': receipt, 'ticket':ticket_code(receipt), 'status': manager.jobs[receipt]['status']})
                 if self.headers.get('Transfer-Encoding'):
                     raise ValueError('Chunked requests are unsupported')
                 length = int(self.headers.get('Content-Length', '0'))
@@ -267,6 +282,24 @@ def handler_for(manager, private=False):
                     chunks.append(chunk)
                     remaining -= len(chunk)
                 raw = b''.join(chunks)
+                if private and path == '/api/collection':
+                    import base64
+                    data = json.loads(raw)
+                    if not isinstance(data, dict): raise ValueError('Expected an object')
+                    collection = manager.collection
+                    operation, code = data.get('operation'), data.get('ticket')
+                    if operation == 'resolve':
+                        return self.send(200, collection.resolve(code))
+                    if operation == 'image':
+                        _, _, image = collection.frame(code, data.get('iteration'))
+                        return self.send(200, {'image':base64.b64encode(image).decode()})
+                    if operation == 'preview':
+                        return self.send(200, collection.preview(code, data.get('iteration')))
+                    if operation == 'print-bitmap':
+                        return self.send(200, collection.print_bitmap(code, data.get('job')))
+                    if operation == 'state':
+                        return self.send(200, collection.print_state(code, data.get('job'), data.get('state')))
+                    raise ValueError('Unknown collection operation')
                 if private and path == '/api/fonts':
                     return self.send(201, typography.upload(raw))
                 if private and path == '/api/fonts/refresh':
@@ -295,7 +328,7 @@ def handler_for(manager, private=False):
                         result = manager.action(data.get('action'), data.get('id'), data.get('value'))
                     return self.send(200, {'ok': True, **(result or {})})
                 jid = manager.submit(raw, self.headers.get('X-Consent'), upload_key)
-                return self.send(201, {'receipt': jid, 'status': manager.jobs[jid]['status']})
+                return self.send(201, {'receipt': jid, 'ticket':ticket_code(jid), 'status': manager.jobs[jid]['status']})
             except (ValueError, TypeError) as exc:
                 if not private: manager.release_upload(upload_key)
                 self.send(400, {'error': str(exc)})

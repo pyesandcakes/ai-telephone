@@ -1,5 +1,13 @@
 # AI Telephone Exhibition Mode
 
+SUNMI collection: confirmed uploads now end with a persistent QR ticket. The
+operator scans it on the Android terminal, the visitor selects a generated image,
+and the PC renders the exact receipt preview for native SUNMI printing. Collection
+uses committed local archives and works after playback cleanup. See
+[SUNMI setup and recovery](../sunmi-terminal/README.md) and
+[collection validation](COLLECTION-VALIDATION.md). The existing PC inference and
+Mac display responsibilities remain unchanged.
+
 > Current demo-day architecture: the Windows PC hosts the uploader, session manager, inference and OneDrive archive. The Mac is a standard-library display/button client with a verified playback cache. Start with [home/README.md](home/README.md) for migration and setup. The local and per-image remote modes below remain compatibility paths; the PC-host mode is activated with `--configure-host`.
 
 An isolated uploader and optional inference runtime using the original vision instruction, pinned image revision and seed progression. Exhibition vision increases its context window only after an explicit context-overflow rejection, without resizing or re-encoding inference pixels; the actual vision options are recorded per frame. No changes to the original app, controller, replay, model adapters or run files. Start the original app with its original launcher as before.
