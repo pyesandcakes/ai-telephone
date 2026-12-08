@@ -9,7 +9,7 @@ import qrcode
 from app import now
 from .archive import digest, write_json, atomic
 from .settings import private_write
-from .receipt import render_receipt, LOCATION, GROUP
+from .receipt import render_receipt, render_receipt_pages, LOCATION, GROUP
 
 # ISO Code 128 bar/space widths, symbols 0–106. Tickets use numeric subset C.
 PATTERNS = ('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 '
@@ -118,29 +118,39 @@ class Collection:
     def resolve(self, code):
         job = self.job(code)
         records = self.records(job)
-        return {'status': job['status'], 'closed': bool(job.get('session_closed')),
+        return {'multi_select': True, 'status': job['status'], 'closed': bool(job.get('session_closed')),
                 'frames': [{'iteration': r['iteration'], 'source': r['source'],
                             'prompt': r['input'], 'caption': r['caption']} for r in records],
                 'initial': records[0]['caption'] if records else ''}
 
     def preview(self, code, iteration):
-        job, record, image = self.frame(code, iteration)
+        iterations = iteration if isinstance(iteration, list) else [iteration]
+        if (not iterations or len(iterations)>100 or any(type(i) is not int or not 1<=i<=100 for i in iterations)
+                or len(set(iterations)) != len(iterations)):
+            raise ValueError('Invalid image selection')
+        iterations = sorted(iterations)
+        selected = [self.frame(code, i) for i in iterations]
+        job = selected[0][0]
+        iteration = iterations[0]
         initial = next((r['caption'] for r in self.records(job) if r['iteration'] == 1), '')
         # Use a locally supplied font when available; network font fetching is never required.
         font = self.root / 'receipt-font.ttf'
         jid = secrets.token_hex(16)
         issued = datetime.now().astimezone()
         number = jid[:12].upper()
-        bitmap = render_receipt(image, initial, record['input'], iteration, font if font.exists() else None,
-                                issued_at=issued, receipt_number=number, session_label=job['id'][:8],
-                                collection_code=ticket_code(job['id']))
+        pages = render_receipt_pages([{'image': image, 'prompt': record['input'], 'iteration': record['iteration']}
+                                      for _, record, image in selected], initial, font if font.exists() else None,
+                                    issued_at=issued, receipt_number=number, session_label=job['id'][:8],
+                                    collection_code=ticket_code(job['id']))
         with self.lock:
-            atomic(self.root/'prints'/f'{jid}.png', bitmap)
+            for index, bitmap in enumerate(pages):
+                atomic(self.root/'prints'/f'{jid}{"" if index==0 else "."+str(index)}.png', bitmap)
             write_json(self.root/'prints'/f'{jid}.json', {'id':jid,'session':job['id'],
-                       'iteration':iteration,'created':issued.astimezone(timezone.utc).isoformat(),
+                       'iteration':iteration,'iterations':iterations,'created':issued.astimezone(timezone.utc).isoformat(),
                        'receipt_issued':issued.isoformat(),'receipt_location':LOCATION,'receipt_group':GROUP,'receipt_number':number,
-                       'state':'preview','sha256':digest(bitmap)})
-        return {'job':jid,'png':base64.b64encode(bitmap).decode(),'sha256':digest(bitmap)}
+                       'pages':[digest(page) for page in pages],
+                       'state':'preview','sha256':digest(b''.join(pages))})
+        return dict(job=jid, **self.print_bitmap(code,jid))
 
     def print_state(self, code, job_id, state):
         job = self.job(code)
@@ -172,7 +182,12 @@ class Collection:
             record = json.loads((self.root/'prints'/f'{job_id}.json').read_text())
             if record['session'] != job['id']:
                 raise ValueError('Print job belongs to another ticket')
-            bitmap = (self.root/'prints'/f'{job_id}.png').read_bytes()
-            if digest(bitmap) != record['sha256']:
+            hashes = record.get('pages', [record['sha256']])
+            if not 1 <= len(hashes) <= 100:
+                raise ValueError('Invalid receipt pages')
+            pages = [(self.root/'prints'/f'{job_id}{"" if i==0 else "."+str(i)}.png').read_bytes() for i in range(len(hashes))]
+            if any(digest(page)!=expected for page,expected in zip(pages,hashes)) or digest(b''.join(pages))!=record['sha256']:
                 raise ValueError('Receipt verification failed')
-            return {'png':base64.b64encode(bitmap).decode(),'sha256':record['sha256']}
+            return {'png':base64.b64encode(pages[0]).decode(),
+                    'pages':[{'png':base64.b64encode(page).decode(),'sha256':digest(page)} for page in pages],
+                    'sha256':record['sha256']}

@@ -301,19 +301,39 @@ class MainActivity : Activity() {
                     require(state == 1) { when(state) { 4 -> "Load a paper roll."; 5 -> "Printer is cooling down."; 6 -> "Close the paper cover."; else -> "Printer is not ready (status $state)." } }
                     // Fetch the persisted preview again and verify it; JS cannot submit arbitrary bitmaps.
                     val preview = request(JSONObject().put("operation","print-bitmap").put("ticket",data.getString("ticket")).put("job",data.getString("job")))
-                    val bytes = Base64.decode(preview.getString("png"),Base64.DEFAULT)
-                    val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+                    val pages = preview.optJSONArray("pages") ?: org.json.JSONArray().put(JSONObject().put("png",preview.getString("png")))
+                    require(pages.length() in 1..100) { "Unsupported receipt length." }
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    var totalRows = 0L
+                    val bitmaps = (0 until pages.length()).map { index ->
+                        val page = pages.getJSONObject(index)
+                        val bytes = Base64.decode(page.getString("png"),Base64.DEFAULT)
+                        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+                        require(!page.has("sha256") || hash == page.getString("sha256")) { "Receipt page changed." }
+                        digest.update(bytes)
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+                        require(bounds.outWidth == 384 && bounds.outHeight in 1..2400) { "Unsupported receipt size." }
+                        totalRows += bounds.outHeight
+                        bytes
+                    }
+                    val hash = digest.digest().joinToString("") { "%02x".format(it) }
                     require(hash == data.getString("sha256") && hash == preview.getString("sha256")) { "Receipt preview changed. Create a new preview." }
-                    val bitmap = BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: throw IllegalStateException("Invalid receipt bitmap.")
-                    require(bitmap.width == 384 && bitmap.height <= 2400) { "Unsupported receipt size." }
                     request(JSONObject().put("operation","state").put("ticket",data.getString("ticket")).put("job",data.getString("job")).put("state","printing"))
                     require(prefs.edit().putString("pending",data.toString()).commit()) { "Could not save print recovery state." }
                     attempted = true
                     service.enterPrinterBuffer(true)
-                    var y = 0
-                    while (y < bitmap.height) {
-                        val height = minOf(256,bitmap.height-y)
-                        service.printBitmap(Bitmap.createBitmap(bitmap,0,y,bitmap.width,height),null); y += height
+                    for (bytes in bitmaps) {
+                        val bitmap = BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: throw IllegalStateException("Invalid receipt bitmap.")
+                        try {
+                            var y = 0
+                            while (y < bitmap.height) {
+                                val height = minOf(256,bitmap.height-y)
+                                val strip = Bitmap.createBitmap(bitmap,0,y,bitmap.width,height)
+                                try { service.printBitmap(strip,null) } finally { if (strip !== bitmap) strip.recycle() }
+                                y += height
+                            }
+                        } finally { bitmap.recycle() }
                     }
                     service.lineWrap(3,null)
                     val settled = AtomicBoolean(false)
@@ -333,7 +353,7 @@ class MainActivity : Activity() {
                         override fun onRaiseException(code: Int, message: String?) { finish("uncertain","Printer needs attention. Check the paper before retrying.") }
                         override fun onPrintResult(code: Int, message: String?) { finish(if(code==0) "printed" else "uncertain",if(code==0) "Receipt printed." else "Check the paper before retrying.") }
                     })
-                    main.postDelayed({ finish("uncertain","No completion response. Check the paper before retrying.") },60000)
+                    main.postDelayed({ finish("uncertain","No completion response. Check the paper before retrying.") },maxOf(60000L,minOf(900000L,totalRows*8+30000)))
                 } catch (e: Exception) {
                     printing.set(false)
                     emit("printed",JSONObject().put("ok",false).put("uncertain",attempted || prefs.contains("pending")).put("message",e.message ?: "Print failed. Check the paper."))

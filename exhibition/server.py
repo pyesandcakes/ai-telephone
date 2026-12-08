@@ -294,7 +294,7 @@ def handler_for(manager, private=False):
                         _, _, image = collection.frame(code, data.get('iteration'))
                         return self.send(200, {'image':base64.b64encode(image).decode()})
                     if operation == 'preview':
-                        return self.send(200, collection.preview(code, data.get('iteration')))
+                        return self.send(200, collection.preview(code, data.get('iterations', data.get('iteration'))))
                     if operation == 'print-bitmap':
                         return self.send(200, collection.print_bitmap(code, data.get('job')))
                     if operation == 'state':
