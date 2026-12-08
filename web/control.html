@@ -9,7 +9,9 @@
 <p id="loop-order" class="hint">Text → image → interpretation → image → …</p>
 <div id="text-input"><label for="prompt">Original prompt <small>Private · never sent to the vision model</small></label>
 <textarea id="prompt" required maxlength="4000" rows="5" placeholder="A red umbrella floating above an empty swimming pool at night"></textarea></div>
-<div id="photo-input" hidden><label for="photo">Original photo <small>JPEG, PNG, or WebP · up to 10 MB. The first iteration interprets your photo.</small></label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled></div>
+<div id="photo-input" hidden><label for="photo">Original photo <small>JPEG, PNG, or WebP · up to 10 MB. The first iteration interprets your photo.</small></label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled>
+<label>Photo transformations<select id="appearance-mode"><option value="text-only">Original · text-only transformations</option><option value="slow-drift">Slow drift · gentle photo reference</option></select></label>
+<p class="hint">Slow drift uses the original photo for the first three transformations, then continues with text only. It may preserve appearance longer; likeness is not guaranteed.</p></div>
 <label id="mode-label">Run mode<select id="mode"><option value="live-demo">Live demo · real models · 18 iterations by default</option><option value="live-testing">Continuous testing · real models · until Stop</option></select></label>
 <p id="mode-hint" class="hint">Enter your own starting prompt. Every image and interpretation is generated live.</p>
 <div class="settings"><label>Hold between iterations (seconds)<input id="interval" type="number" min="0" max="3600" value="5" step="0.5" required></label>

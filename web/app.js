@@ -126,6 +126,7 @@ async function poll() {
         $("input-type").value = "text"; updateInputType();
       }
       $("photo").disabled = active || $("input-type").value !== "photo";
+      $("appearance-mode").disabled = active || $("input-type").value !== "photo";
       $("demo-note").hidden = !state.demo && !state.recorded;
       if (state.recorded) {
         $("demo-note").textContent = "RECORDED REAL-MODEL CHAIN · Original images and vision interpretations. Playback performs no new inference.";
@@ -188,6 +189,7 @@ function updateInputType() {
   $("prompt").disabled = photo;
   $("photo-input").hidden = !photo;
   $("photo").disabled = !photo;
+  $("appearance-mode").disabled = !photo;
   $("photo").required = photo;
   $("loop-order").textContent = photo ? "Photo → interpretation → image → interpretation → …" : "Text → image → interpretation → image → …";
 }
@@ -202,6 +204,7 @@ if (control) {
     try {
       data.input_type = $("input-type").value;
       if (data.input_type === "photo") {
+        data.appearance_mode = $("appearance-mode").value;
         const file = $("photo").files[0];
         if (!file || file.size > 10 * 1024 * 1024) throw new Error("Choose a photo up to 10 MB.");
         data.photo = await new Promise((resolve, reject) => {

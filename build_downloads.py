@@ -7,7 +7,7 @@ import zipfile
 BASE = Path(__file__).resolve().parent
 COMMON_FILES = [
     "START-HERE.md", "README.md", "CAPTURE.md", "PROMOTIONAL-OUTPUT.md",
-    "app.py", "models.py", "image_worker.py", "prepare.py", "launch.py",
+    "app.py", "models.py", "image_worker.py", "slow_drift.py", "prepare.py", "launch.py",
     "capture.py", "build_promo.py", "generate_real_demo.py",
     "build_downloads.py",
     "requirements.txt", "requirements-capture.txt", "requirements-promo.txt",

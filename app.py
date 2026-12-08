@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from slow_drift import MODES, reference_strength
 from models import DemoModels, LocalModels, RecordedModels, VISION_INSTRUCTION
 
 BASE = Path(__file__).resolve().parent
@@ -53,6 +54,10 @@ def settings_from(data):
     if model not in ("qwen2.5vl:3b", "qwen2.5vl:7b"):
         raise ValueError("Choose Qwen2.5-VL 3B or 7B")
     result["vision_model"] = model
+    appearance = data.get("appearance_mode", "text-only")
+    if appearance not in MODES:
+        raise ValueError("Choose Original or Slow drift")
+    result["appearance_mode"] = appearance
     return result
 
 
@@ -124,6 +129,11 @@ class Installation:
         elif not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 4000:
             raise ValueError("Enter a prompt of 1–4000 characters")
         settings = settings_from(data)
+        if settings["appearance_mode"] == "slow-drift":
+            if input_type != "photo":
+                raise ValueError("Slow drift requires a photo upload")
+            if not callable(getattr(self.adapter, "generate_reference", None)):
+                raise ValueError("Slow drift is unavailable with this model adapter")
         run_mode = data.get("mode")
         if run_mode not in (None, "live-demo", "live-testing"):
             raise ValueError("Choose Live demo or Continuous testing")
@@ -209,13 +219,25 @@ class Installation:
                 seed = (settings["seed"] + count - 1) % (2**31)
                 started = time.monotonic()
                 temp_image = folder / "pending.png"
+                strength = reference_strength(settings.get("appearance_mode", "text-only"), count)
+                generation = {"method": "image-to-image" if strength is not None else "text-to-image",
+                              "appearance_mode": settings.get("appearance_mode", "text-only"),
+                              "steps": 4 if strength is not None else settings["steps"]}
                 uploaded = count == 1 and run.get("input_type") == "photo"
                 if uploaded:
                     temp_image.write_bytes((folder / "initial.png").read_bytes())
+                    generation = {"method": "upload", "appearance_mode": settings.get("appearance_mode", "text-only")}
                 else:
                     self.set_phase("generating image")
                     self.event("image_started", iteration=count, seed=seed)
-                    self.adapter.generate(prompt, temp_image, settings, seed, folder / "worker.log")
+                    if strength is not None:
+                        reference = (folder / "initial.png").read_bytes()
+                        self.adapter.generate_reference(prompt, temp_image, settings, seed, folder / "worker.log", reference, strength)
+                        generation.update(strength=strength, effective_denoise_steps=int(4*strength),
+                                          reference_source="initial.png", reference_sha256=hashlib.sha256(reference).hexdigest(),
+                                          conditioning_dimensions=[512,512], conditioning_fit="contain-pad")
+                    else:
+                        self.adapter.generate(prompt, temp_image, settings, seed, folder / "worker.log")
                 if self.stop_event.is_set():
                     break
                 self.set_phase("interpreting image")
@@ -227,7 +249,7 @@ class Installation:
                 filename = f"{count:06d}.png"
                 os.replace(temp_image, folder / filename)
                 record = {"iteration": count, "time": now(), "seed": seed,
-                          "input": prompt, "source": "upload" if uploaded else "generated", "caption": caption, "image": filename,
+                          "generation": generation, "input": prompt, "source": "upload" if uploaded else "generated", "caption": caption, "image": filename,
                           "demo": self.demo, "recorded": self.recorded, "provenance": run["provenance"],
                           "source_iteration": self.adapter.frames[count-1] if self.recorded else None,
                           "sha256": hashlib.sha256((folder / filename).read_bytes()).hexdigest(),

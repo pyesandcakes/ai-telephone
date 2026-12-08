@@ -34,6 +34,17 @@ class LocalModels:
         request = {"prompt": prompt, "destination": str(destination),
                    "model": settings["image_model"], "revision": settings["revision"],
                    "seed": seed, "steps": settings["steps"]}
+        self._generate(request, log_path)
+
+    def generate_reference(self, prompt, destination, settings, seed, log_path, reference_png, strength):
+        if isinstance(strength, bool) or not isinstance(strength, (int,float)) or not .25 <= strength <= 1:
+            raise ValueError("Reference strength must be between 0.25 and 1")
+        self._generate({"prompt": prompt, "destination": str(destination),
+                       "model": settings["image_model"], "revision": settings["revision"],
+                       "seed": seed, "steps": 4, "strength": strength,
+                       "reference_png": base64.b64encode(reference_png).decode("ascii")}, log_path)
+
+    def _generate(self, request, log_path):
         with open(log_path, "ab") as log:
             subprocess.run(
                 [sys.executable, str(Path(__file__).with_name("image_worker.py"))],
