@@ -1,15 +1,15 @@
 """Collection from committed local archives; no inference or OneDrive API calls."""
 import base64
-import io
 import json
 import re
 import secrets
 import threading
+from datetime import datetime, timezone
 import qrcode
-from PIL import Image, ImageDraw, ImageFont, ImageOps
 from app import now
 from .archive import digest, write_json, atomic
 from .settings import private_write
+from .receipt import render_receipt, LOCATION, GROUP
 
 # ISO Code 128 bar/space widths, symbols 0–106. Tickets use numeric subset C.
 PATTERNS = ('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 '
@@ -77,50 +77,6 @@ def ticket_svg(receipt):
             f'font-size="1.25" fill="black">{code[20:]}</text></svg>').encode()
 
 
-def render_receipt(image_bytes, initial, prompt, iteration, font_path=None):
-    """One fixed-width, dithered bitmap is used for preview and physical printing."""
-    width, margin = 384, 20
-    font = ImageFont.truetype(str(font_path), 18) if font_path else ImageFont.load_default(size=18)
-    title = ImageFont.truetype(str(font_path), 25) if font_path else ImageFont.load_default(size=25)
-    canvas = Image.new('RGB', (width, 2400), 'white')
-    draw = ImageDraw.Draw(canvas)
-    y = 24
-    def text(value, face=font):
-        nonlocal y
-        # Bound receipt length; the original strings remain unchanged in research records.
-        value = ' '.join(str(value).split())
-        if len(value) > 320:
-            value = value[:317].rsplit(' ', 1)[0] + '...'
-        for paragraph in value.split('\n'):
-            line = ''
-            for word in paragraph.split():
-                for part in ([word] if draw.textlength(word, font=face) <= width-2*margin else list(word)):
-                    trial = (line+' '+part).strip()
-                    if line and draw.textlength(trial, font=face) > width-2*margin:
-                        draw.text((margin, y), line, fill='black', font=face); y += 25; line = part
-                    else:
-                        line = trial
-            if line:
-                draw.text((margin, y), line, fill='black', font=face); y += 25
-        y += 14
-    text('AI TELEPHONE', title)
-    text(f'ARTIFICE / IMAGE {iteration-1:02d}')
-    with Image.open(io.BytesIO(image_bytes)) as source:
-        image = ImageOps.exif_transpose(source).convert('L')
-        image.thumbnail((width, 480), Image.Resampling.LANCZOS)
-        image = image.convert('1', dither=Image.Dither.FLOYDSTEINBERG).convert('RGB')
-        canvas.paste(image, ((width-image.width)//2, y)); y += image.height+24
-    text('INITIAL INTERPRETATION')
-    text(initial or 'No interpretation available.')
-    text('SELECTED GENERATION PROMPT')
-    text(prompt or 'Uploaded photograph; no written prompt.')
-    draw.line((margin, y, width-margin, y), fill='black'); y += 22
-    text('One input. Multiple interpretations.')
-    output = io.BytesIO()
-    canvas.crop((0, 0, width, min(y+20, 2400))).convert('1').save(output, 'PNG')
-    return output.getvalue()
-
-
 class Collection:
     def __init__(self, manager):
         self.manager = manager
@@ -172,12 +128,18 @@ class Collection:
         initial = next((r['caption'] for r in self.records(job) if r['iteration'] == 1), '')
         # Use a locally supplied font when available; network font fetching is never required.
         font = self.root / 'receipt-font.ttf'
-        bitmap = render_receipt(image, initial, record['input'], iteration, font if font.exists() else None)
         jid = secrets.token_hex(16)
+        issued = datetime.now().astimezone()
+        number = jid[:12].upper()
+        bitmap = render_receipt(image, initial, record['input'], iteration, font if font.exists() else None,
+                                issued_at=issued, receipt_number=number, session_label=job['id'][:8],
+                                collection_code=ticket_code(job['id']))
         with self.lock:
             atomic(self.root/'prints'/f'{jid}.png', bitmap)
             write_json(self.root/'prints'/f'{jid}.json', {'id':jid,'session':job['id'],
-                       'iteration':iteration,'created':now(),'state':'preview','sha256':digest(bitmap)})
+                       'iteration':iteration,'created':issued.astimezone(timezone.utc).isoformat(),
+                       'receipt_issued':issued.isoformat(),'receipt_location':LOCATION,'receipt_group':GROUP,'receipt_number':number,
+                       'state':'preview','sha256':digest(bitmap)})
         return {'job':jid,'png':base64.b64encode(bitmap).decode(),'sha256':digest(bitmap)}
 
     def print_state(self, code, job_id, state):

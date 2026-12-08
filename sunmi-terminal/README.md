@@ -109,8 +109,8 @@ with conservative HTML/CSS/JavaScript tested on WebView 62. Android 7's old WebV
 does not reliably support the site's current variable font. The initial version
 uses a system sans-serif fallback and does not fetch remote UI fonts or scripts.
 To use a licensed local receipt font, place a TrueType file at
-`<PC work>\collection\receipt-font.ttf`; otherwise Pillow's bundled scalable font
-is used. A matching static UI font can be bundled as a later visual refinement.
+`<PC work>\collection\receipt-font.ttf`; otherwise the bundled DejaVu Sans Mono receipt fonts
+are used. A matching static UI font can be bundled as a later visual refinement.
 
 ## Build
 
@@ -139,3 +139,19 @@ Official integration references:
 - https://www.sunmi.com/en/v2-pro/
 - https://file.cdn.sunmi.com/SUNMIDOCS/SUNMI-Scanning-SDK.pdf
 - https://sunmi-ota.oss-cn-hangzhou.aliyuncs.com/DOC/resource/re_cn/%E6%89%AB%E7%A0%81%E5%A4%B4/L2%20userguide_EN0731.pdf
+
+## Supermarket receipt layout
+
+The PC renderer now uses a centered ARTIFICE / AI TELEPHONE header, the fixed
+location `Atlas demo day artifice squad`, `GROUP 4 / CBL3`, local date/time with UTC offset, a
+receipt number and session reference, aligned item rows, dashed dividers and
+TOTAL 1 PRINT. The selected image, initial interpretation and selected generation
+prompt remain. A collection barcode, thank-you line and final “Come back again” footer complete the receipt.
+
+The timestamp is captured when the preview is created and persisted with the
+print job, so printing never changes an approved preview. Existing preview PNGs
+remain immutable; make a fresh preview to see the new format. The clock comes
+from the Windows PC's local timezone. Monospace fonts and their redistribution
+license are bundled, so the layout does not depend on Windows font installation.
+Apply the small receipt update to the current PC source, preserving its newer
+vision and HTTP fixes. No Android APK or model update is required.

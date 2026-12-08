@@ -1,0 +1,58 @@
+import io
+import json
+import unittest
+from datetime import datetime, timedelta, timezone
+from PIL import Image
+from exhibition.receipt import render_receipt, LOCATION, GROUP
+from exhibition.tests.test_exhibition import photo
+from exhibition.tests import test_collection as collection_tests
+
+
+class ReceiptLayoutTests(unittest.TestCase):
+    def test_long_content_stays_within_the_terminal_bitmap_limit(self):
+        png=render_receipt(photo((512,512)), 'Long paragraph. '*80, 'X'*400, 6,
+                           issued_at=datetime(2026,12,8,17,29,24,tzinfo=timezone(timedelta(hours=1))),
+                           receipt_number='ABCDEF123456',session_label='FEED0123',
+                           collection_code='0'*39+'1')
+        with Image.open(io.BytesIO(png)) as image:
+            self.assertEqual(image.width,384)
+            self.assertEqual(image.mode,'1')
+            self.assertLessEqual(image.height,2400)
+            self.assertGreater(image.height,500)
+
+    def test_ambiguous_time_and_invalid_barcodes_are_rejected(self):
+        with self.assertRaises(ValueError):
+            render_receipt(photo(),'Initial','Prompt',2,issued_at=datetime(2026,12,8))
+        for code in ('1234','x'*40,'１'*40):
+            with self.assertRaises(ValueError):
+                render_receipt(photo(),'Initial','Prompt',2,collection_code=code)
+
+    def test_receipt_barcode_retains_the_collection_token(self):
+        try:import zxingcpp
+        except ImportError:self.skipTest('Optional independent barcode decoder not installed')
+        code=str(2**128-1).zfill(40)
+        png=render_receipt(photo(),'Initial interpretation','Selected prompt',2,collection_code=code)
+        with Image.open(io.BytesIO(png)) as image:
+            result=zxingcpp.read_barcode(image.crop((0,image.height-150,image.width,image.height)))
+        self.assertIsNotNone(result)
+        self.assertEqual(result.text,code)
+
+
+class ReceiptMetadataTests(unittest.TestCase):
+    setUp = collection_tests.CollectionTests.setUp
+    tearDown = collection_tests.CollectionTests.tearDown
+    def test_receipt_time_location_and_number_are_persisted_with_the_exact_preview(self):
+        result=self.collection.preview(self.code,2)
+        record=json.loads((self.collection.root/'prints'/f"{result['job']}.json").read_text())
+        self.assertEqual(record['receipt_location'],LOCATION)
+        self.assertEqual(record['receipt_group'],GROUP)
+        self.assertEqual(GROUP,'Group 4 / CBL3')
+        self.assertEqual(LOCATION,'Atlas demo day artifice squad')
+        self.assertEqual(record['receipt_number'],result['job'][:12].upper())
+        local=datetime.fromisoformat(record['receipt_issued'])
+        created=datetime.fromisoformat(record['created'])
+        self.assertIsNotNone(local.utcoffset())
+        self.assertEqual(local,created)
+        self.assertEqual(self.collection.print_bitmap(self.code,result['job'])['png'],result['png'])
+
+if __name__=='__main__':unittest.main()

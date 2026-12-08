@@ -22,7 +22,7 @@ def build(target, output):
     files.extend(sorted(p for p in (BASE / "exhibition").rglob("*")
                             if p.is_file() and "__pycache__" not in p.parts
                             and not any(part.startswith(".") for part in p.relative_to(BASE).parts)
-                            and p.suffix in {".py", ".md", ".txt", ".html", ".css", ".js", ".png", ".yml", ".cmd", ".cjs", ".ini", ".cpp", ".h"}))
+                            and p.suffix in {".py", ".md", ".txt", ".html", ".css", ".js", ".png", ".yml", ".cmd", ".cjs", ".ini", ".cpp", ".h", ".ttf"}))
     # Standalone device projects ship as source only, never build caches or binaries.
     files.extend(sorted(p for p in (BASE / "hardware").rglob("*")
                         if p.is_file() and p.suffix in {".ini", ".cpp", ".h", ".md"}
