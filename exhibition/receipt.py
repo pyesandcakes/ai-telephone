@@ -88,20 +88,20 @@ def render_receipt_pages(items, initial, font_path=None, *, issued_at=None,
         if y+height > 2400:
             flush()
 
-    body = _font(17,custom=font_path)
-    small = _font(14,custom=font_path)
-    label = _font(15,bold=True,custom=font_path)
-    bold = _font(20,bold=True,custom=font_path)
+    body = _font(20,bold=True,custom=font_path)
+    small = _font(18,bold=True,custom=font_path)
+    label = _font(18,bold=True,custom=font_path)
+    bold = _font(24,bold=True,custom=font_path)
     title = _font(32,bold=True,custom=font_path)
 
-    def center(value, font=small, height=22):
+    def center(value, font=small, height=25):
         nonlocal y
         for line in _wrap(draw,str(value),font,inner):
             ensure(height)
             draw.text(((width-draw.textlength(line,font=font))/2,y),line,font=font,fill='black',anchor='lt')
             y += height
 
-    def row(left,right,font=small,height=23):
+    def row(left,right,font=small,height=26):
         nonlocal y
         ensure(height)
         draw.text((margin,y),left,font=font,fill='black',anchor='lt')
@@ -122,9 +122,9 @@ def render_receipt_pages(items, initial, font_path=None, *, issued_at=None,
         if len(text)>320:
             text = text[:317].rsplit(' ',1)[0]+'...'
         for line in _wrap(draw,text,body,inner):
-            ensure(22)
+            ensure(27)
             draw.text((margin,y),line,font=body,fill='black',anchor='lt')
-            y += 22
+            y += 27
         y += 10
 
     center('DEBRIS',title,39)
@@ -166,11 +166,11 @@ def render_receipt_pages(items, initial, font_path=None, *, issued_at=None,
     center('THANK YOU FOR TAKING PART',label,24)
     center('One input. Multiple interpretations.',small,23)
     if collection_code is not None:
-        ensure(110)
+        ensure(120)
         y += 10
         y = _barcode(draw,collection_code,y,width)+8
-        center(collection_code[:20],small,19)
-        center(collection_code[20:],small,19)
+        center(collection_code[:20],small,24)
+        center(collection_code[20:],small,24)
     y += 12
     center('Come back again',small,22)
     y += 16
