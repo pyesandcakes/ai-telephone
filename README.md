@@ -2,6 +2,13 @@
 
 An image becomes language. Language becomes the next image. SD-Turbo generates images locally; Qwen2.5-VL describes their pixels through local Ollama. The host can be a Mac or Windows computer. Additional display computers need only a browser.
 
+## SUNMI Android terminal
+
+The DEBRIS collection terminal has its own [SUNMI directory](sunmi-terminal/README.md)
+with Android source, original audio and generator, integration docs, synthetic
+scanner fixtures, and the [tested APK download](sunmi-terminal/releases/README.md).
+PC-side processing and collection/receipt services remain in `exhibition/`.
+
 ## Start here
 
 In this checkout, the Mac `Start-AI-Telephone.command` opens a three-option menu: **AI Telephone only**, **Exhibition uploader only**, or **Both**. Exhibition setup is documented in [exhibition/README.md](exhibition/README.md). Existing downloadable ZIP files have not been rebuilt for this feature; use this checkout or build a fresh package.

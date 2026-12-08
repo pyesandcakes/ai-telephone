@@ -4,6 +4,21 @@ This Android application is an operator-led collection terminal for the PC-hoste
 exhibition. Processing, sessions, archival and receipt rendering stay on Windows.
 It uses the native SUNMI printer library and scanner service, not RawBT.
 
+## Repository map
+
+| Area | Contents |
+| --- | --- |
+| [app/](app/) | Android source, bundled UI and APK-ready `res/raw` sounds |
+| [audio/](audio/) | Original WAVs, sound-design notes, manifest and hardware validation |
+| [tools/](tools/) | Deterministic sound generator and dependency-free checks |
+| [docs/](docs/PC-INTEGRATION.md) | PC integration map and [receipt reference](docs/receipt/README.md) |
+| [test-fixtures/](test-fixtures/) | Synthetic barcode/QR scanner fixtures |
+| [releases/](releases/) | Versioned, tested APK with checksum and validation report |
+
+Current tested APK: [0.3.0](releases/0.3.0/AI-Telephone-SUNMI-0.3.0.apk).
+The PC-side collection API and receipt renderer remain in `exhibition/`; the
+[integration map](docs/PC-INTEGRATION.md) identifies their exact source files.
+
 ## Visitor and operator flow
 
 After a confirmed upload, the existing send animation/checkmark fades into a

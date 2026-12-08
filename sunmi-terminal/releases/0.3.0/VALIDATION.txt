@@ -1,0 +1,50 @@
+SUNMI SONIC IDENTITY — 0.3.0 / versionCode 3
+
+Installed via adb install -r on connected V2_PRO, Android 7.1.2/API 25;
+SUNMI printer service 4.1.2, printerlibrary 1.0.18. Pairing retained.
+No backend, dependency, permission, scanner configuration, system volume,
+audio routing or audio-focus changes. Main screens retain the existing design.
+New controls appear only under Operator > Sound settings.
+
+Original generated assets: 224 ms session, 44 ms click, 516 ms completion;
+44.1 kHz mono 16-bit PCM, no clipping, at least 5.6 dB peak headroom.
+Originals, exact APK resource copies, generator and manifest remain in source.
+
+AUTOMATED
+- assembleDebug and lintDebug successful.
+- Two standard-library audio tests passed (formats/durations/headroom/bundled
+  bytes and deterministic regeneration).
+- PlaybackGate checks passed: overlap, priority, repeated-event suppression,
+  post-pause idempotency.
+- Gallery harness passed for multi and legacy single selection: successful
+  retrieval only, different-image click, no blocked-tap/stale/error/empty cues,
+  paging, print animation and native-only completion playback.
+- SDK inspection: InnerResultCallback directly extends ICallback.Stub;
+  exitPrinterBufferWithCallback accepts the transaction callback.
+
+HARDWARE
+- All three SoundPool samples loaded with status 0 and successful play streams.
+- User confirmed all three previews audible and clean on built-in speaker.
+- App toggle OFF suppressed all three previews (playback log count unchanged).
+- App volume adjustment worked (34% playback verified), restored 65% after test.
+- Enabled toggle and 65% app volume survived APK update and activity restart.
+  Later changes the user makes to volume are preserved as their preference.
+- Android system and media audio levels unchanged from before implementation.
+- Successful live lookup and gallery selection cues observed in native logs.
+- Actual receipt printed successfully; user confirmed paper finished before chime.
+  Native trace: transaction result=0 at 20:54:37.090, exactly one COMPLETE playback
+  at 20:54:37.098 (8 ms after callback). Chime was native-triggered, not a settings
+  preview. A subsequent successful retrieval produced its own session cue.
+- Scanner service/trigger and beeper configuration code is unchanged.
+
+LIMITS
+- Only onPrintResult(0), after the existing once-only transaction settlement,
+  chimes. onRunResult is command execution, not printed-paper completion.
+- The service reports physical transaction success; there is no optical check of
+  content or legibility, no tear-off/handoff detection, and firmware reliability
+  is outside the app. No callback/error/timeout -> no success chime.
+- Chime can occur after service success even if later PC state reporting fails;
+  original uncertain-print warning/no automatic retry remains intact.
+- Muted/zero-volume, backgrounded or not-yet-loaded cues are dropped, not queued.
+- Paper-out, overheating, service disconnection and app termination during a
+  physical print have not been deliberately tested in this audio change.
