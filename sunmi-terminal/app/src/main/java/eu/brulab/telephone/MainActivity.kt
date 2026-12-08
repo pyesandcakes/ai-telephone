@@ -322,6 +322,9 @@ class MainActivity : Activity() {
                     request(JSONObject().put("operation","state").put("ticket",data.getString("ticket")).put("job",data.getString("job")).put("state","printing"))
                     require(prefs.edit().putString("pending",data.toString()).commit()) { "Could not save print recovery state." }
                     attempted = true
+                    // 8 dots/mm; conservative 40 mm/s estimate, including initial feed.
+                    // Completion remains controlled by the printer callback, never this estimate.
+                    emit("printing",JSONObject().put("duration_ms",maxOf(2500L,totalRows*1000/320+1200)))
                     service.enterPrinterBuffer(true)
                     for (bytes in bitmaps) {
                         val bitmap = BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: throw IllegalStateException("Invalid receipt bitmap.")
