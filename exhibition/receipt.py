@@ -127,15 +127,13 @@ def render_receipt_pages(items, initial, font_path=None, *, issued_at=None,
             y += 22
         y += 10
 
-    center('ARTIFICE',title,39)
+    center('DEBRIS',title,39)
     center('AI TELEPHONE',label,25)
     center(group.upper(),small,22)
     center(location,small,22)
     rule()
     row('DATE',stamp.strftime('%d/%m/%Y'))
-    offset = stamp.strftime('%z')
-    offset = offset[:3]+':'+offset[3:] if len(offset)==5 else offset
-    row('TIME',stamp.strftime('%H:%M:%S')+' '+offset)
+    row('TIME',stamp.strftime('%H:%M:%S'))
     row('RECEIPT',str(receipt_number).upper()[:16])
     if session_label:
         row('SESSION',str(session_label).upper()[:16])
