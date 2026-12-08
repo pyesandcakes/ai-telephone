@@ -1,0 +1,35 @@
+[
+  {
+    "file": "session_retrieved.wav",
+    "duration_ms": 224,
+    "sample_rate": 44100,
+    "channels": 1,
+    "bits": 16,
+    "peak_dbfs": -6.02,
+    "rms_dbfs": -10.35,
+    "sha256": "c266a69d02048be60be88b4ca1aeba6fec3b50364ea007bcaef27bfed4475340",
+    "design": "740 -> 988 Hz, two gated rounded-pulse voices, dry 17 ms separation."
+  },
+  {
+    "file": "image_selected.wav",
+    "duration_ms": 44,
+    "sample_rate": 44100,
+    "channels": 1,
+    "bits": 16,
+    "peak_dbfs": -8.87,
+    "rms_dbfs": -23.96,
+    "sha256": "cc77c7679b098d53b47d14f6ac2874be856df23ab768951c64fcfb51d626ba1d",
+    "design": "Seeded noise excitation with damped 1180/2065 Hz actuator resonances; no reverb."
+  },
+  {
+    "file": "printing_complete.wav",
+    "duration_ms": 516,
+    "sample_rate": 44100,
+    "channels": 1,
+    "bits": 16,
+    "peak_dbfs": -5.68,
+    "rms_dbfs": -10.82,
+    "sha256": "e854ba7376465786ff9c360d202de4264fc6184140daf3aa42954036f8d6de5c",
+    "design": "740 -> 988 -> 880 Hz, restrained rise then settled final tone; no major-triad fanfare."
+  }
+]

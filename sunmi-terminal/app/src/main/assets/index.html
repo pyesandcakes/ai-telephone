@@ -7,11 +7,11 @@
 <section id="gallery-screen" hidden><h1>Your interpretations.</h1><p>Select an image.</p><div id="gallery" class="gallery"></div><p id="caption" class="caption"></p><div class="actions"><button class="quiet" id="cancel">Cancel</button><button id="preview" disabled>Preview receipt</button></div></section>
 <section id="preview-screen" hidden><h1>Your receipt.</h1><div id="receipt-stage"><div id="receipt" class="receipt"></div></div><div class="actions"><button class="quiet" id="back">Back</button><button id="print">Print</button><button id="finish" hidden>Finish</button></div></section>
 <p id="message" class="message" role="status" aria-live="polite"></p>
-<div id="tools" hidden><p class="small">Native SUNMI scanner and printer</p><button class="quiet" id="pair">Connection settings</button><button class="quiet" id="camera">Camera scan</button><button class="quiet" id="diagnostics">Check hardware</button><p class="small">Hardware scan uses the device trigger. No RawBT required.</p></div>
+<div id="tools" hidden><p class="small">Native SUNMI scanner and printer</p><button class="quiet" id="pair">Connection settings</button><button class="quiet" id="sound-settings">Sound settings</button><button class="quiet" id="camera">Camera scan</button><button class="quiet" id="diagnostics">Check hardware</button><p class="small">Hardware scan uses the device trigger. No RawBT required.</p></div>
 </main><script>
 (function(){
 'use strict';
-var $=function(id){return document.getElementById(id);},pending={},sequence=0,ticket=null,frames=[],selection=[],preview=null,busy=false,view='scan',epoch=0,multiSelect=false,printAnimation=false;
+var $=function(id){return document.getElementById(id);},pending={},sequence=0,ticket=null,frames=[],selection=[],preview=null,busy=false,view='scan',epoch=0,multiSelect=false,printAnimation=false,lastSoundImage=null,soundSequence=0;
 function restoreReceipt(){printAnimation=false;$('receipt').style.transition='none';$('receipt').style.transform='translateY(0)';$('receipt-stage').style.height='';$('receipt-stage').className='';}
 function animateReceipt(duration){printAnimation=true;var stage=$('receipt-stage'),paper=$('receipt');stage.className='printing';window.scrollTo(0,0);paper.style.transition='none';paper.style.transform='translateY(0)';void paper.offsetHeight;paper.style.transition='transform '+Math.max(12000,Math.min(900000,duration))+'ms linear';paper.style.transform='translateY(-'+Math.max(0,paper.offsetHeight-(window.innerHeight||800)*0.12)+'px)';}
 
@@ -19,20 +19,21 @@ function message(text){$('message').textContent=text||'';}
 function show(name){view=name;$('tools').hidden=true;['scan','gallery-screen','preview-screen'].forEach(function(id){$(id).hidden=id!==name;});window.scrollTo(0,0);}
 function call(data,done){var id=String(++sequence);pending[id]=done;Terminal.call(id,JSON.stringify(data));}
 function operation(name,data,done){data.operation=name;if(!data.ticket)data.ticket=ticket;call(data,done);}
-function reset(){restoreReceipt();epoch++;ticket=null;frames=[];selection=[];preview=null;busy=false;$('gallery').textContent='';$('receipt').textContent='';$('caption').textContent='';$('manual').value='';$('preview').disabled=true;$('finish').hidden=true;$('print').hidden=false;$('print').disabled=false;$('back').disabled=false;message('');show('scan');}
+function reset(){lastSoundImage=null;restoreReceipt();epoch++;ticket=null;frames=[];selection=[];preview=null;busy=false;$('gallery').textContent='';$('receipt').textContent='';$('caption').textContent='';$('manual').value='';$('preview').disabled=true;$('finish').hidden=true;$('print').hidden=false;$('print').disabled=false;$('back').disabled=false;message('');show('scan');}
 function scan(code){
  if(busy||view!=='scan')return;code=code.replace(/[\s-]/g,'');if(!/^[0-9]{40}$/.test(code)){message('Enter the complete collection code.');return;}
  busy=true;ticket=code;message('Finding your images…');var version=++epoch;
  operation('resolve',{},function(error,data){if(version!==epoch)return;busy=false;if(error){ticket=null;message(error);return;}
   multiSelect=data.multi_select===true;frames=data.frames||[];if(!frames.length){message('No images are ready yet. Ask the operator, then scan again.');return;}
-  show('gallery-screen');$('gallery').textContent='';selection=[];$('preview').disabled=true;
+  show('gallery-screen');$('gallery').textContent='';selection=[];lastSoundImage=null;$('preview').disabled=true;
   // The original stays in the archive; this gallery offers generated interpretations.
   var choices=frames.filter(function(f){return f.source==='generated';});
   if(!choices.length){message('Generated images are not ready yet.');reset();message('Generated images are not ready yet. Scan again shortly.');return;}
+  Terminal.sound('session',String(version));
   choices.forEach(function(frame){var button=document.createElement('button');button.className='card';var img=document.createElement('img');img.alt='Interpretation '+(frame.iteration-1);button.appendChild(img);var label=document.createElement('span');label.textContent='IMAGE '+('0'+(frame.iteration-1)).slice(-2);button.appendChild(label);$('gallery').appendChild(button);
    button.setAttribute('aria-pressed','false');
    button.onclick=function(){if(busy)return;var index=selection.indexOf(frame);if(!multiSelect){selection=[];Array.prototype.forEach.call($('gallery').children,function(c){c.classList.remove('selected');c.setAttribute('aria-pressed','false');});}
-    if(index>=0){selection.splice(index,1);button.classList.remove('selected');button.setAttribute('aria-pressed','false');}else{selection.push(frame);button.classList.add('selected');button.setAttribute('aria-pressed','true');}
+    if(index>=0){selection.splice(index,1);button.classList.remove('selected');button.setAttribute('aria-pressed','false');}else{if(lastSoundImage!==frame.iteration){Terminal.sound('select',version+':'+(++soundSequence));lastSoundImage=frame.iteration;}selection.push(frame);button.classList.add('selected');button.setAttribute('aria-pressed','true');}
     $('caption').textContent=selection.length?selection[selection.length-1].caption:'';$('preview').disabled=!selection.length;};
    operation('image',{iteration:frame.iteration},function(error,result){if(version!==epoch)return;if(!error)img.src='data:image/webp;base64,'+result.image;else message(error);});
   });message(data.status==='completed'?'':'Showing the images completed so far.');
@@ -52,6 +53,7 @@ window.nativeEvent=function(event,data){
   if(data.ok&&!data.uncertain){if(printAnimation){$('receipt').style.transition='transform 1400ms ease-in';$('receipt').style.transform='translateY(-'+($('receipt').offsetHeight+41)+'px)';}setTimeout(function(){reset();},2500);}else{restoreReceipt();}
  }
 };
+$('sound-settings').onclick=function(){Terminal.soundSettings();};
 $('settings').onclick=function(){$('tools').hidden=!$('tools').hidden;};$('pair').onclick=function(){Terminal.settings();};$('diagnostics').onclick=function(){Terminal.diagnostics();};$('checked').onclick=function(){Terminal.clearUncertain();};
 $('trigger').onclick=function(){if(!busy&&view==='scan'){message('Point the scanner at the barcode.');Terminal.scan();}};
 $('camera').onclick=function(){if(!busy){reset();Terminal.camera();}};

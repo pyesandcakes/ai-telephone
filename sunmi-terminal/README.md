@@ -142,8 +142,8 @@ Official integration references:
 
 ## Supermarket receipt layout
 
-The PC renderer now uses a centered ARTIFICE / AI TELEPHONE header, the fixed
-location `Atlas demo day artifice squad`, `GROUP 4 / CBL3`, local date/time with UTC offset, a
+The PC renderer now uses a centered DEBRIS / AI TELEPHONE header, the fixed
+location `Atlas demo day artifice squad`, `GROUP 4 / CBL3`, local date/time without a printed UTC offset, a
 receipt number and session reference, aligned item rows, dashed dividers and
 TOTAL 1 PRINT. The selected image, initial interpretation and selected generation
 prompt remain. A collection barcode, thank-you line and final “Come back again” footer complete the receipt.
@@ -155,3 +155,11 @@ from the Windows PC's local timezone. Monospace fonts and their redistribution
 license are bundled, so the layout does not depend on Windows font installation.
 Apply the small receipt update to the current PC source, preserving its newer
 vision and HTTP fixes. No Android APK or model update is required.
+
+## Sonic identity
+
+Three original local PCM WAVs play through Android SoundPool. Open **Operator →
+Sound settings** for the app-only toggle, volume and previews. The scanner beep
+is untouched. [Sound design, regeneration, event policy and printer callback
+limitations](audio/README.md) are documented alongside the original assets.
+No new dependency, permission, backend or internet requirement is introduced.

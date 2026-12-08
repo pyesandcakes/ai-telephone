@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val printing = AtomicBoolean(false)
     private val prefs by lazy { getSharedPreferences("terminal", MODE_PRIVATE) }
+    private lateinit var sounds: SonicIdentity
     private var printer: SunmiPrinterService? = null
     private var scanService: IScanInterface? = null
     private var scanBound = false
@@ -59,6 +60,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        sounds = SonicIdentity(this,prefs)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         web = WebView(this)
@@ -93,6 +95,7 @@ class MainActivity : Activity() {
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
     override fun onResume() {
         super.onResume()
+        sounds.resume()
         val filter = IntentFilter("com.sunmi.scanner.ACTION_DATA_CODE_RECEIVED")
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(scanner,filter,RECEIVER_EXPORTED) else registerReceiver(scanner,filter)
     }
@@ -100,8 +103,9 @@ class MainActivity : Activity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
     }
-    override fun onPause() { try { scanService?.stop() } catch (_: Exception) { }; unregisterReceiver(scanner); super.onPause() }
+    override fun onPause() { sounds.pause(); try { scanService?.stop() } catch (_: Exception) { }; unregisterReceiver(scanner); super.onPause() }
     override fun onDestroy() {
+        sounds.release()
         try { InnerPrinterManager.getInstance().unBindService(this, printerConnection) } catch (_: Exception) { }
         if (scanBound) unbindService(scanConnection)
         web.removeJavascriptInterface("Terminal"); web.destroy(); worker.shutdown(); super.onDestroy()
@@ -252,6 +256,12 @@ class MainActivity : Activity() {
     }
 
     inner class Bridge {
+        @JavascriptInterface fun soundSettings() { main.post { if (!printing.get()) sounds.settings() } }
+        @JavascriptInterface fun sound(name: String, event: String) {
+            if (event.length > 128) return
+            val cue = when(name) { "session" -> SonicIdentity.Cue.SESSION; "select" -> SonicIdentity.Cue.SELECT; else -> return }
+            main.post { sounds.play(cue,event) }
+        }
         @JavascriptInterface fun camera() { main.post { cameraScan() } }
         @JavascriptInterface fun scan() {
             worker.execute {
@@ -345,6 +355,9 @@ class MainActivity : Activity() {
                     val settled = AtomicBoolean(false)
                     fun finish(state: String, message: String) {
                         if (!settled.compareAndSet(false,true)) return
+                        // Only the transaction callback's code 0 reaches this success path.
+                        // Command acceptance, button presses, errors and timeouts never chime.
+                        if (state == "printed") main.post { sounds.play(SonicIdentity.Cue.COMPLETE,data.getString("job")) }
                         worker.execute {
                             if (state == "printed" && totalRows > 0) {
                                 val observed = ((android.os.SystemClock.elapsedRealtime()-printStartedAt).toFloat()/totalRows).coerceIn(3f,150f)
@@ -359,10 +372,10 @@ class MainActivity : Activity() {
                         }
                     }
                     service.exitPrinterBufferWithCallback(true,object : InnerResultCallback() {
-                        override fun onRunResult(success: Boolean) { }
+                        override fun onRunResult(success: Boolean) { if (BuildConfig.DEBUG) android.util.Log.d("DebrisPrinter","command accepted=$success (not completion)") }
                         override fun onReturnString(result: String?) { }
                         override fun onRaiseException(code: Int, message: String?) { finish("uncertain","Printer needs attention. Check the paper before retrying.") }
-                        override fun onPrintResult(code: Int, message: String?) { finish(if(code==0) "printed" else "uncertain",if(code==0) "Receipt printed." else "Check the paper before retrying.") }
+                        override fun onPrintResult(code: Int, message: String?) { if (BuildConfig.DEBUG) android.util.Log.d("DebrisPrinter","transaction result=$code"); finish(if(code==0) "printed" else "uncertain",if(code==0) "Receipt printed." else "Check the paper before retrying.") }
                     })
                     main.postDelayed({ finish("uncertain","No completion response. Check the paper before retrying.") },maxOf(60000L,minOf(900000L,totalRows*8+30000)))
                 } catch (e: Exception) {
