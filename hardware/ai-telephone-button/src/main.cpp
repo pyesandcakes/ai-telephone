@@ -6,6 +6,7 @@
 #include <BLESecurity.h>
 #include <esp_gap_ble_api.h>
 #include "ButtonState.h"
+#include "HidLinkState.h"
 
 #ifndef BUTTON_PIN
 #define BUTTON_PIN 27
@@ -35,6 +36,8 @@ static bool wasReady = false;
 static esp_bd_addr_t peerAddress;
 static std::atomic<bool> encryptionPending{false};
 static uint32_t connectedAt = 0;
+static HidLinkState linkState;
+static portMUX_TYPE linkMux = portMUX_INITIALIZER_UNLOCKED;
 
 static void sendSpace(bool down) {
   uint8_t report[8] = {};
@@ -46,14 +49,17 @@ static void sendSpace(bool down) {
 
 class ServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer*, esp_ble_gatts_cb_param_t* param) override {
-    encrypted.store(false);
-    notificationGuard->setNotifications(false);
+    const uint32_t now = millis();
+    portENTER_CRITICAL(&linkMux);
+    linkState.connect(param->connect.remote_bda, now);
     memcpy(peerAddress, param->connect.remote_bda, sizeof(peerAddress));
-    connectedAt = millis();
+    connectedAt = now;
+    encrypted.store(linkState.encrypted());
     connected.store(true);
-    encryptionPending.store(true);
-    // BLEDevice's configured encryption level requests encryption before this callback.
-    Serial.println("Bluetooth connected; waiting for encrypted HID link.");
+    encryptionPending.store(!linkState.encrypted());
+    portEXIT_CRITICAL(&linkMux);
+    notificationGuard->setNotifications(encrypted.load());
+    Serial.println(encrypted.load() ? "Bluetooth connected; retained earlier authentication for this peer." : "Bluetooth connected; waiting for encrypted HID link.");
     // Request a responsive link. The Mac decides the final interval.
     esp_ble_conn_update_params_t params = {};
     memcpy(params.bda, param->connect.remote_bda, sizeof(params.bda));
@@ -65,9 +71,12 @@ class ServerCallbacks : public BLEServerCallbacks {
 
   }
   void onDisconnect(BLEServer*) override {
+    portENTER_CRITICAL(&linkMux);
+    linkState.disconnect();
     connected.store(false);
     encryptionPending.store(false);
     encrypted.store(false);
+    portEXIT_CRITICAL(&linkMux);
     notificationGuard->setNotifications(false);
     restartAdvertising.store(true);
   }
@@ -80,9 +89,16 @@ class SecurityCallbacks : public BLESecurityCallbacks {
   bool onSecurityRequest() override { return true; }
   void onAuthenticationComplete(esp_ble_auth_cmpl_t result) override {
     Serial.printf("Authentication callback: success=%d reason=0x%02x connected=%d.\n", result.success, result.fail_reason, connected.load());
-    if (!connected.load()) return;
-    encrypted.store(result.success);
-    if (result.success) {
+    portENTER_CRITICAL(&linkMux);
+    linkState.authenticate(result.bd_addr, result.success, millis());
+    encrypted.store(linkState.encrypted());
+    const bool live = linkState.connected();
+    portEXIT_CRITICAL(&linkMux);
+    if (!live) {
+      Serial.println("Authentication retained for the incoming connection callback.");
+      return;
+    }
+    if (encrypted.load()) {
       // Arduino-ESP32 2.0.17 keeps a local CCCD flag that can be stale on a
       // bonded host reconnect. Enable its notify guard after encryption, as
       // ESP32-BLE-Keyboard does on connection. This is not a host delivery ACK.

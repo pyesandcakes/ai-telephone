@@ -154,3 +154,27 @@ A successful end-to-end physical button/TextEdit test is still awaiting user
 confirmation. Do not equate encryption or a submitted notification with a consumed
 Space key. The diagnostic serial monitor was temporarily closed for flashing;
 PlatformIO Serial Monitor can be reopened at 115200 baud after testing.
+
+### Callback-order regression fix
+
+A later serial capture caught authentication succeeding while `connected=0`, before
+the GATT connection callback. Discarding that result and clearing encryption on
+connect left the application waiting forever despite a secured HID link. The
+`HidLinkState` helper now retains a recent authentication result for the matching
+peer, handles either callback order, clears it on disconnect and expires stale
+pre-connect results. Its callback-owned state is protected by a critical section;
+only atomic flags are read by the button loop. Peer identity values are not logged.
+
+Regression test:
+
+```sh
+c++ -std=c++11 -I include tests/hid_link_state_test.cpp -o /tmp/hid-link-test
+/tmp/hid-link-test
+```
+
+Tests cover both callback orders, wrong peers, failed/expired authentication,
+disconnect/reconnect and timer rollover. The final callback-order build compiled
+and was flashed successfully. During the preceding hardware capture, neither
+three reported switch presses nor a reported GPIO27-to-GND jumper test produced
+a GPIO27 LOW transition. Physical wiring/pin identification remains unverified;
+this is not evidence that the final end-to-end keyboard test passed.
