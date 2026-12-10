@@ -10,10 +10,20 @@
 #include "DiagnosticSpace.h"
 
 #ifndef BUTTON_PIN
+#if CONFIG_IDF_TARGET_ESP32S3
+#define BUTTON_PIN 3
+#else
 #define BUTTON_PIN 32
+#endif
 #endif
 #ifndef STATUS_LED_PIN
 #define STATUS_LED_PIN -1
+#endif
+
+#if CONFIG_IDF_TARGET_ESP32S3
+static const char* deviceName = "AI Telephone Button S3";
+#else
+static const char* deviceName = "AI Telephone Button";
 #endif
 
 // Standard keyboard report: modifiers, reserved byte, six key usages.
@@ -131,7 +141,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(BUTTON_PIN, INPUT_PULLUP);  // Dry NO switch between GPIO and GND.
   if (STATUS_LED_PIN >= 0) pinMode(STATUS_LED_PIN, OUTPUT);
-  BLEDevice::init("AI Telephone Button");
+  BLEDevice::init(deviceName);
   BLEDevice::setEncryptionLevel(ESP_BLE_SEC_ENCRYPT_NO_MITM);
   BLEDevice::setSecurityCallbacks(new SecurityCallbacks());
   auto* server = BLEDevice::createServer();
@@ -164,7 +174,7 @@ void setup() {
   advertising->addServiceUUID(hid->hidService()->getUUID());
   advertising->setScanResponse(true);
   advertising->start();
-  Serial.printf("AI Telephone Button: GPIO%d to GND; debounce 25 ms, cooldown 650 ms.\n", BUTTON_PIN);
+  Serial.printf("%s: GPIO%d to GND; debounce 25 ms, cooldown 650 ms.\n", deviceName, BUTTON_PIN);
   Serial.println("Firmware: encrypted HID reconnect fix v2. Pair in Mac Bluetooth settings.");
   Serial.println("GPIO transitions and key submissions are logged. ? = status; TEST + Enter = delayed Space; PINTEST + Enter = input pull test.");
 }

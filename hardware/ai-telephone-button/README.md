@@ -1,29 +1,46 @@
-# AI Telephone Bluetooth button — classic ESP32
+# AI Telephone Bluetooth button — ESP32 / ESP32-S3
 
-Battery-powered Bluetooth LE keyboard for the photographed classic ESP32 development board.
+Bluetooth LE keyboard for the original classic ESP32 and the current ESP32-S3 WROOM board.
 The Mac receives one Space key press per button press. No Wi-Fi credentials, Cloudflare
 request, browser Bluetooth permission or helper application is needed for the button.
 Use the Mac's **local** exhibition display/client so it reveals a prepared cached image
 before acknowledging the PC. A tunnel-hosted page still incurs its normal PC round trip.
 
+## Current board targets
+
+| Board | PlatformIO environment | Button wiring | Bluetooth name |
+| --- | --- | --- | --- |
+| Current ESP32-S3 WROOM | `esp32s3-button` (default) | GPIO3 to GND | AI Telephone Button S3 |
+| Original classic ESP32 | `esp32dev` | GPIO32 to GND | AI Telephone Button |
+
+The connected S3 was identified over USB as ESP32-S3 revision 0.2 with 16 MB quad
+flash and 8 MB embedded PSRAM. The BLE build leaves PSRAM disabled because it is
+not needed. The existing partition layout uses the first 4 MB; the flash header
+is configured for the detected 16 MB. The CH34x UART bridge carries Serial at
+115200 baud; native USB CDC is disabled for this board connection.
+
+GPIO3 is a strapping pin on ESP32-S3. Leave the external button released during
+power-up, reset and flashing. No eFuses are changed. See [Espressif's GPIO guide](https://docs.espressif.com/projects/esp-idf/en/v5.1/esp32s3/api-reference/peripherals/gpio.html).
+
 ## Wiring
 
-Disconnect power while wiring. Connect the button's **normally open dry switch contacts**:
+Disconnect power while wiring. For the current S3, connect the button's
+**normally open dry switch contacts**:
 
 ```text
-ESP32 D32 (GPIO32) ───── button NO contact
-ESP32 GND ───────────── button COM contact
+ESP32-S3 GPIO3 ───── button NO contact
+ESP32-S3 GND ─────── button COM contact
 ```
 
-The GPIO uses its internal 3.3 V pull-up; pressing connects it to ground. Do not feed
-5 V into the GPIO. Illuminated buttons have separate lamp terminals: this firmware
-uses only the switch contacts. GPIO32 is the current mapping after the user moved
-the signal wire there during the December 10 input test. Earlier GPIO27 measurements
-are retained below as history. Change `BUTTON_PIN=32` in `platformio.ini` if using
-another suitable input pin.
+Use the header pin labelled 3/GPIO3, not the third physical pin. The input uses
+its internal 3.3 V pull-up; pressing connects it to ground. Do not feed 5 V into
+the input. Illuminated buttons have separate lamp terminals; this firmware uses
+only the switch contacts. The old classic board's mapping remains GPIO32-to-GND
+in its separate build environment. Change the selected environment's BUTTON_PIN
+only if changing that physical board's wiring.
 
-Power the development board through its micro-USB port from the power bank. The cable
-is for power only during the exhibition. Charge percentage is not measured or invented.
+Power the board through its USB port from the computer while testing, then the
+power bank during the exhibition. Charge percentage is not measured or invented.
 
 ## Upload once
 
@@ -41,18 +58,21 @@ on that physical board; it does not combine radar and button functionality.
 Command-line equivalent from this folder:
 
 ```sh
-pio run
-pio run --target upload
+pio run -e esp32s3-button
+pio run -e esp32s3-button --target upload
 ```
 
 The project pins Espressif32 6.12.0 / Arduino-ESP32 2.0.17 and uses its built-in BLE
-library. No third-party keyboard library is required. Target: `esp32dev`, 4 MiB flash,
-`huge_app.csv` partition layout (no OTA). This is not firmware for ESP8266, S2 or S3.
+library. No third-party keyboard library is required. Use `-e esp32dev` only for
+the original classic board (4 MiB flash/GPIO32). Both use `huge_app.csv` without
+OTA. ESP8266 and ESP32-S2 are not supported. Never flash one chip target's binary
+onto the other chip.
 
 ## Pair with the display Mac
 
 1. Power on the ESP. In macOS System Settings → Bluetooth, connect to
-   **AI Telephone Button**. Pair only with the Mac that drives the HDMI screens.
+   **AI Telephone Button S3** for the current S3 (or **AI Telephone Button** for
+   the classic board). Pair only with the Mac that drives the HDMI screens.
 2. If Keyboard Setup Assistant opens, close it; this single-key device cannot type
    the identification keys it requests. Check that the device remains connected.
 3. Open and click the **local** AI Telephone display page. Put it in full screen.
@@ -232,3 +252,19 @@ boot appeared in the same USB trace, confirming the board identity. A fresh dire
 GPIO32-to-board-GND contact or multimeter measurement remains outstanding; no
 end-to-end physical-switch success is claimed. The independent Bluetooth Space
 and GPIO27 pull-probe tests above passed. Current signal wiring remains GPIO32.
+
+### ESP32-S3 migration — 2026-12-10
+
+The user connected the new S3 and confirmed GPIO3-to-GND wiring. A separate
+`esp32s3-button` environment was compiled; all host state-machine tests passed.
+The S3 uses the same authentication-order fix, report format, debounce, cooldown
+and explicit USB diagnostics. The old board environment and GPIO32 mapping remain
+available. Pairing and physical GPIO3 validation are recorded when observed.
+
+S3 hardware validation completed: firmware flashed using the S3 bootloader at
+0x0000 and the detected 16 MB flash header. The Mac paired with **AI Telephone
+Button S3**. Serial confirmed successful authentication, host subscription and
+two physical GPIO3 LOW/HIGH cycles, each with a Space down/up submission. The user
+confirmed real spaces arrived in TextEdit. This is a physical-switch success,
+not the synthetic TEST command. Full-range and battery endurance tests remain
+separate. Current production/test board: S3, button GPIO3 to GND.
