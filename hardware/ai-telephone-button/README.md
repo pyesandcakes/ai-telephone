@@ -30,7 +30,7 @@ This is a **separate PlatformIO project**. It does not edit the existing radar p
 at the repository root. Flashing this onto an ESP replaces whatever firmware is currently
 on that physical board; it does not combine radar and button functionality.
 
-1. Open this `ble-button` folder in VS Code with PlatformIO (not the repository root).
+1. Open this `ai-telephone-button` folder in VS Code with PlatformIO (not the repository root).
 2. Connect the ESP to your computer with a data-capable USB cable.
 3. Click PlatformIO **Upload**. If it stays at `Connecting...`, hold the board's BOOT
    button until writing starts, then release it.
@@ -80,7 +80,7 @@ cannot enforce browser focus. It also cannot tell whether an image is prepared o
 An optional active-high indicator LED can be enabled by setting `STATUS_LED_PIN` to
 an otherwise unused output pin (use an appropriate series resistor). Default is `-1`,
 disabled, because the exact board LED/wiring is unconfirmed. It blinks while waiting
-and stays on while a host has connected and enabled keyboard notifications. It does
+and stays on while the link is encrypted and the local notification guard is enabled. It does
 **not** confirm browser focus, image readiness or successful display.
 
 If the power bank shuts off, use its low-current/always-on mode if available. Battery
@@ -97,7 +97,60 @@ c++ -std=c++11 -I include tests/button_state_test.cpp -o /tmp/button-test
 /tmp/button-test
 ```
 
-Physical flashing, macOS pairing/reconnection, range and button-to-screen latency have
-not been tested yet. First test one press, holding, fast tapping, power cycling and
+The original build was compile-tested; see the connection fix below for the current hardware-validation status. Range and button-to-screen latency still need testing. First test one press, holding, fast tapping, power cycling and
 moving to the intended distance with a prepared visitor turn. The app should advance
 only when its next frame is ready and must not play back ignored presses later.
+
+## Encrypted keyboard connection fix
+
+The pinned Arduino-ESP32 2.0.17 BLE library creates encrypted HID report-reference
+and CCCD descriptors, and its `notify()` checks a local `BLE2902` flag before
+sending anything. A connected Mac can therefore fail HID discovery or reconnect
+with that software flag disabled. A Bluetooth link alone does not prove a usable
+keyboard, and `waiting for subscription` was not enough diagnostic information.
+
+The firmware now makes report references readable and CCCD configuration writable
+before authentication, while retaining encrypted key reports. The configured
+BLEDevice encryption level requests encryption, with one deferred request after
+150 ms for legacy reconnect timing; security callbacks track success
+or print the failure reason. After successful authentication, the firmware enables
+the local notification guard, following the Bluedroid compatibility pattern used
+by ESP32-BLE-Keyboard. Disconnection clears both encryption and the software flag.
+An explicit subsequent host unsubscribe is respected. No Space is generated until
+the encrypted link settles and the switch has been released.
+
+The local guard is not a host subscription acknowledgement or proof of delivery.
+Use TextEdit to confirm actual input: type `A`, press the button, then type `B`;
+expect `A B`. Serial output reports encryption, host CCCD writes, GPIO27 transitions,
+key-down/up submissions and notification errors. Send `?` at 115200 baud for the
+current status. A notify-success return means submission to the BLE stack, not
+that the focused application consumed the key.
+
+If authentication reports a stale-bond failure, forget **AI Telephone Button** in
+Mac Bluetooth settings and pair it again. The firmware does not automatically erase
+stored bonds. GPIO27-to-GND, 25 ms debounce, 35 ms pulse, 650 ms cooldown and the
+750 ms connection-settle/release requirement are unchanged.
+
+References:
+- [Pinned BLE HID descriptor implementation](https://github.com/espressif/arduino-esp32/blob/2.0.17/libraries/BLE/src/BLEHIDDevice.cpp)
+- [ESP32-BLE-Keyboard reconnect notification guard](https://github.com/T-vK/ESP32-BLE-Keyboard/blob/master/BleKeyboard.cpp)
+
+### Hardware checks on 2026-12-10
+
+Built and flashed over CP2102 USB on the connected classic ESP32. Host ButtonState
+checks passed unchanged. macOS lists `AI Telephone Button` as a BLE HID keyboard.
+A first revision exposed the encryption stall; the final flashed revision adds the
+single deferred encryption request. Its live trace now confirms:
+
+```text
+Deferred link encryption request: 0.
+Authentication callback: success=1 reason=0x00 connected=1.
+BLE encryption established; local keyboard notification guard enabled.
+Host wrote keyboard subscription: enabled.
+Status: connected=1 encrypted=1 local_notify=1 GPIO27=HIGH
+```
+
+A successful end-to-end physical button/TextEdit test is still awaiting user
+confirmation. Do not equate encryption or a submitted notification with a consumed
+Space key. The diagnostic serial monitor was temporarily closed for flashing;
+PlatformIO Serial Monitor can be reopened at 115200 baud after testing.

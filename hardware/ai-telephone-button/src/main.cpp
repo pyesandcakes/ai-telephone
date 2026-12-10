@@ -27,21 +27,33 @@ static uint8_t reportMap[] = {
   0x05,0x07, 0x19,0x00, 0x29,0x65, 0x81,0x00, 0xC0
 };
 
-static std::atomic<bool> connected{false}, restartAdvertising{false};
+static std::atomic<bool> connected{false}, encrypted{false}, restartAdvertising{false};
 static BLECharacteristic* keyboardInput;
+static BLE2902* notificationGuard;
 static ButtonState button;
 static bool wasReady = false;
+static esp_bd_addr_t peerAddress;
+static std::atomic<bool> encryptionPending{false};
+static uint32_t connectedAt = 0;
 
 static void sendSpace(bool down) {
   uint8_t report[8] = {};
   if (down) report[2] = 0x2C;  // USB HID Space usage, not ASCII.
   keyboardInput->setValue(report, sizeof(report));
   keyboardInput->notify();
+  Serial.println(down ? "Space key down submitted." : "Space key up submitted.");
 }
 
 class ServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer*, esp_ble_gatts_cb_param_t* param) override {
+    encrypted.store(false);
+    notificationGuard->setNotifications(false);
+    memcpy(peerAddress, param->connect.remote_bda, sizeof(peerAddress));
+    connectedAt = millis();
     connected.store(true);
+    encryptionPending.store(true);
+    // BLEDevice's configured encryption level requests encryption before this callback.
+    Serial.println("Bluetooth connected; waiting for encrypted HID link.");
     // Request a responsive link. The Mac decides the final interval.
     esp_ble_conn_update_params_t params = {};
     memcpy(params.bda, param->connect.remote_bda, sizeof(params.bda));
@@ -50,11 +62,50 @@ class ServerCallbacks : public BLEServerCallbacks {
     params.latency = 0;
     params.timeout = 400;  // 4 seconds in 10-ms units.
     esp_ble_gap_update_conn_params(&params);
-    Serial.println("Bluetooth link connected; waiting for keyboard subscription.");
+
   }
   void onDisconnect(BLEServer*) override {
     connected.store(false);
+    encryptionPending.store(false);
+    encrypted.store(false);
+    notificationGuard->setNotifications(false);
     restartAdvertising.store(true);
+  }
+};
+
+class SecurityCallbacks : public BLESecurityCallbacks {
+  uint32_t onPassKeyRequest() override { return 0; }
+  void onPassKeyNotify(uint32_t) override { }
+  bool onConfirmPIN(uint32_t) override { return false; }  // No passkey UI on this device.
+  bool onSecurityRequest() override { return true; }
+  void onAuthenticationComplete(esp_ble_auth_cmpl_t result) override {
+    Serial.printf("Authentication callback: success=%d reason=0x%02x connected=%d.\n", result.success, result.fail_reason, connected.load());
+    if (!connected.load()) return;
+    encrypted.store(result.success);
+    if (result.success) {
+      // Arduino-ESP32 2.0.17 keeps a local CCCD flag that can be stale on a
+      // bonded host reconnect. Enable its notify guard after encryption, as
+      // ESP32-BLE-Keyboard does on connection. This is not a host delivery ACK.
+      notificationGuard->setNotifications(true);
+      Serial.println("BLE encryption established; local keyboard notification guard enabled.");
+    } else {
+      notificationGuard->setNotifications(false);
+      Serial.printf("BLE authentication failed (reason 0x%02x). Forget the device and pair again.\n", result.fail_reason);
+    }
+  }
+};
+
+class SubscriptionCallbacks : public BLEDescriptorCallbacks {
+  void onWrite(BLEDescriptor* descriptor) override {
+    const auto value = descriptor->getValue();
+    Serial.printf("Host wrote keyboard subscription: %s.\n", value[0] & 1 ? "enabled" : "disabled");
+  }
+};
+
+class ReportCallbacks : public BLECharacteristicCallbacks {
+  void onStatus(BLECharacteristic*, Status status, uint32_t code) override {
+    if (status != Status::SUCCESS_NOTIFY)
+      Serial.printf("Keyboard notification status=%d code=%u (not delivered).\n", static_cast<int>(status), code);
   }
 };
 
@@ -64,15 +115,24 @@ void setup() {
   if (STATUS_LED_PIN >= 0) pinMode(STATUS_LED_PIN, OUTPUT);
   BLEDevice::init("AI Telephone Button");
   BLEDevice::setEncryptionLevel(ESP_BLE_SEC_ENCRYPT_NO_MITM);
+  BLEDevice::setSecurityCallbacks(new SecurityCallbacks());
   auto* server = BLEDevice::createServer();
   server->setCallbacks(new ServerCallbacks());
   auto* hid = new BLEHIDDevice(server);
   hid->manufacturer()->setValue("AI Telephone");
   hid->hidInfo(0, 0x02);  // Normally connectable; no remote wake claim.
   keyboardInput = hid->inputReport(1);
+  keyboardInput->setCallbacks(new ReportCallbacks());
+  notificationGuard = static_cast<BLE2902*>(keyboardInput->getDescriptorByUUID(BLEUUID((uint16_t)0x2902)));
+  // Permit HID discovery/CCCD writes before pairing completes. Actual key
+  // report reads and writes remain encrypted, and sends require encryption.
+  notificationGuard->setAccessPermissions(ESP_GATT_PERM_READ | ESP_GATT_PERM_WRITE);
+  notificationGuard->setCallbacks(new SubscriptionCallbacks());
+  keyboardInput->getDescriptorByUUID(BLEUUID((uint16_t)0x2908))->setAccessPermissions(ESP_GATT_PERM_READ);
   uint8_t released[8] = {};
   keyboardInput->setValue(released, sizeof(released));
-  hid->outputReport(1);
+  auto* keyboardOutput = hid->outputReport(1);
+  keyboardOutput->getDescriptorByUUID(BLEUUID((uint16_t)0x2908))->setAccessPermissions(ESP_GATT_PERM_READ);
   hid->reportMap(reportMap, sizeof(reportMap));
   // Battery charge is not measured; leave the optional level value unset.
   BLESecurity security;
@@ -87,7 +147,8 @@ void setup() {
   advertising->setScanResponse(true);
   advertising->start();
   Serial.printf("AI Telephone Button: GPIO%d to GND; debounce 25 ms, cooldown 650 ms.\n", BUTTON_PIN);
-  Serial.println("Pair in Mac Bluetooth settings, then focus the local exhibition page.");
+  Serial.println("Firmware: encrypted HID reconnect fix v2. Pair in Mac Bluetooth settings.");
+  Serial.println("GPIO transitions and key submissions are logged. Send ? for status.");
 }
 
 void loop() {
@@ -95,12 +156,29 @@ void loop() {
     BLEDevice::startAdvertising();
     Serial.println("Disconnected; advertising again. Presses are discarded.");
   }
-  auto* subscription = static_cast<BLE2902*>(keyboardInput->getDescriptorByUUID(BLEUUID((uint16_t)0x2902)));
-  const bool ready = connected.load() && subscription && subscription->getNotifications();
-  if (ready && !wasReady) sendSpace(false);  // Clear a stale key before new presses.
+  // The legacy library requests encryption before the server callback. Retry
+  // once after the link settles so cached reconnects do not stall that request.
+  if (connected.load() && encryptionPending.load() && millis() - connectedAt >= 150) {
+    encryptionPending.store(false);
+    const esp_err_t result = esp_ble_set_encryption(peerAddress, ESP_BLE_SEC_ENCRYPT);
+    Serial.printf("Deferred link encryption request: %d.\n", result);
+  }
+  const bool ready = connected.load() && encrypted.load() && notificationGuard->getNotifications();
+  if (ready != wasReady) {
+    Serial.println(ready ? "Encrypted keyboard link ready; release button, then press after 750 ms." : "Keyboard link not ready; presses discarded.");
+    if (ready) sendSpace(false);
+  }
   wasReady = ready;
+  const bool rawPressed = digitalRead(BUTTON_PIN) == LOW;
+  static bool previousRaw = false;
+  if (rawPressed != previousRaw) {
+    previousRaw = rawPressed;
+    Serial.printf("GPIO%d %s.\n", BUTTON_PIN, rawPressed ? "LOW (pressed)" : "HIGH (released)");
+  }
+  if (Serial.available() && Serial.read() == '?')
+    Serial.printf("Status: connected=%d encrypted=%d local_notify=%d GPIO%d=%s\n", connected.load(), encrypted.load(), notificationGuard->getNotifications(), BUTTON_PIN, rawPressed ? "LOW" : "HIGH");
   const uint32_t now = millis();
-  switch (button.update(now, digitalRead(BUTTON_PIN) == LOW, ready)) {
+  switch (button.update(now, rawPressed, ready)) {
     case ButtonState::SpaceDown: sendSpace(true); break;
     case ButtonState::SpaceUp: sendSpace(false); break;
     default: break;
