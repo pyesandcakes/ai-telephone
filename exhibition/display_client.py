@@ -97,9 +97,10 @@ class DisplayCache:
             with self.lock:
                 if self.state['session']!=jid:return
                 private_write(file,raw);self.state['frames'][str(index)]=meta;self.save()
+        dashboard_clock=time.monotonic()
         dashboard=json.loads(self.remote.request('/api/dashboard',timeout=5))
         self.sync_typography()
-        with self.lock:self.dashboard=dashboard;self.online=True;self.error=None;self.save()
+        with self.lock:self.dashboard=dashboard;self.dashboard_clock=dashboard_clock;self.online=True;self.error=None;self.save()
     def sync_typography(self,force=False):
         with self.typography_sync_lock:
             if not force and time.monotonic()<self.next_typography_sync:return
@@ -182,6 +183,8 @@ def handler_for(cache,token):
                 if path=='/api/dashboard':
                     with cache.lock:
                         data=dict(cache.dashboard)
+                        remaining=data.get('auto_end_remaining_seconds')
+                        if remaining is not None:data['auto_end_remaining_seconds']=max(0,remaining-(time.monotonic()-getattr(cache,'dashboard_clock',time.monotonic())))
                         session=dict(data.get('session') or {}) if cache.state['session'] else None
                         if session is not None:session.update(id=cache.state['session'],revealed=cache.state['revealed'],generation_ready_frames=session.get('ready_frames',0),cached_frames=len(cache.state['frames']),ready_frames=len(cache.state['frames']))
                         data.update(session=session,auto_accept=True,runtime_error=cache.error,display_client=True,display_connected=cache.online)

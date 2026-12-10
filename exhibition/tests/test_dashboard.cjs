@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../web/dashboard.js'),'utf8');
 (async()=>{
- const elements={};for(const id of ['unlock','control-key','present','image-screen','text-screen','reveal','end','pause','resume','set','iterations','health','turn-state','turn-help','notice','jobs','live','caption','generation-progress','generation-meter','generation-label','generation-detail','appearance','save-appearance','appearance-help','performance'])elements[id]={dataset:{},value:'',replaceChildren(){},append(){}};
+ const elements={};for(const id of ['end-countdown','unlock','control-key','present','image-screen','text-screen','reveal','end','pause','resume','set','iterations','health','turn-state','turn-help','notice','jobs','live','caption','generation-progress','generation-meter','generation-label','generation-detail','appearance','save-appearance','appearance-help','performance'])elements[id]={dataset:{},value:'',replaceChildren(){},append(){}};
  const listeners={},documentMock={getElementById:id=>elements[id],activeElement:{tagName:'BODY'},addEventListener:(name,fn)=>listeners[name]=fn};
  const requests=[],store=new Map(),session='a'.repeat(32);
  let dashboard={session:{id:session,status:'completed',revealed:1,ready_frames:3},iterations:3,jobs:[],paused:false,processing_enabled:true,free_bytes:1000,archive_bytes:0};
@@ -40,7 +40,9 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../web/dashboa
  dashboard.session.performance={iteration:2,timings:{generation_seconds:1.25,vision_seconds:4.5,storage_and_export_seconds:.3,total_before_display_seconds:6.05},generation:{torch_peak_allocated_bytes:2147483648,prompt_encoding:{content_tokens:105,windows:2}},vision_metrics:{load_duration:1000000000}};
  await elements.unlock.onsubmit({preventDefault(){}});
  assert.match(elements.performance.textContent,/Generation 1.25 s/);assert.match(elements.performance.textContent,/Description 4.50 s/);assert.match(elements.performance.textContent,/2.00 GB \(PyTorch only\)/);
+ dashboard.auto_end_remaining_seconds=10;await elements.unlock.onsubmit({preventDefault(){}});
+ assert.equal(elements['end-countdown'].hidden,false);assert.match(elements['end-countdown'].textContent,/10s/);
  dashboard.session=null;await elements.unlock.onsubmit({preventDefault(){}});
- assert.equal(elements['generation-progress'].hidden,true);
+ assert.equal(elements['generation-progress'].hidden,true);assert.equal(elements['end-countdown'].hidden,true);
  console.log('Passed: private browser unlocking, authenticated requests, simplified controls and session-guarded remote reveal.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

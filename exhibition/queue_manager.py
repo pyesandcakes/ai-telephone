@@ -333,6 +333,7 @@ class Manager:
         raw = (folder / f'{index:06d}.png').read_bytes()
         self.frame = (raw, record)
         job.update(revealed=index, last_reveal=now(), reveal_clock=time.time())
+        self.arm_auto_end(job)
         self.save(job)
         self.interaction(job, 'frame_revealed', iteration=index)
         return {'advanced': True, 'iteration': index}
@@ -362,6 +363,14 @@ class Manager:
             raise ValueError('Display frame is not ready')
         self.interaction(job,'display_confirmed',iteration=index,client_time=str(data.get('client_time',''))[:100],event_id=str(data.get('event_id',''))[:100])
         return {'accepted':True,'iteration':index}
+
+    def arm_auto_end(self, job):
+        # Only the completed, fully revealed sequence starts the final viewing window.
+        if (job['status'] == 'completed' and job.get('ready_frames', 0) > 0
+                and job.get('revealed', 0) >= job['ready_frames']
+                and not job.get('session_closed') and 'auto_end_at' not in job):
+            job['auto_end_at'] = time.time() + 10
+            self.save(job)
 
     def end_session(self):
         if not self.session_id:
@@ -403,8 +412,8 @@ class Manager:
         with self.lock:
             if self.session_id:
                 active = self.jobs[self.session_id]
-                finished = active['status'] == 'completed' and active.get('revealed',0) >= active.get('ready_frames',1)
-                if active.get('close_requested') or (finished and time.time()-active.get('reveal_clock',time.time()) >= 8):
+                self.arm_auto_end(active)
+                if active.get('close_requested') or (active.get('auto_end_at') is not None and time.time() >= active['auto_end_at']):
                     self.end_session()
         if not self.processing_enabled:
             return
@@ -419,6 +428,7 @@ class Manager:
             status = self.bridge.run(job, self.stop, lambda raw, record:self.publish_for(job, raw, record))
             with self.lock:
                 job['status'] = status
+                if job['id'] == self.session_id:self.arm_auto_end(job)
                 self.save(job)
                 if status == 'completed' and not self.config.buffered:
                     self.action('cleanup', job['id'])

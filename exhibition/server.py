@@ -180,6 +180,7 @@ def handler_for(manager, private=False):
                     records, archive_bytes, archive_status = [], 0, 'unavailable or invalid metadata'
                 with manager.lock:
                     return self.send(200, {'jobs': list(manager.jobs.values()), 'paused': manager.paused, 'accepting': manager.accepting(), 'uploading': bool(manager.live_lease()),
+                                          'auto_end_remaining_seconds': max(0, manager.jobs[manager.session_id]['auto_end_at']-time.time()) if manager.session_id and manager.jobs[manager.session_id].get('auto_end_at') is not None else None,
                                           'session': manager.jobs.get(manager.session_id) if manager.session_id else None, 'auto_accept': manager.config.auto_accept,
                                           'iterations': manager.config.iterations, 'appearance_mode': manager.config.appearance_mode,
                                           'appearance_modes': ['text-only','slow-drift'] if manager.bridge and callable(getattr(manager.bridge.adapter,'generate_reference',None)) else ['text-only'], 'processing_enabled': manager.processing_enabled,

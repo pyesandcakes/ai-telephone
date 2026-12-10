@@ -5,6 +5,7 @@ history.replaceState(null,'',location.pathname);
 const headers = {Authorization:'Bearer '+token};
 const screenChannel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('ai-telephone-screens'):null;
 let remoteControl=false,currentSession=null,currentRevealed=0,lastAction=null;
+let autoEndDeadline=null;
 const $ = id=>document.getElementById(id);
 $('unlock').hidden=!!token;
 $('unlock').onsubmit=async event=>{
@@ -33,6 +34,9 @@ async function refresh(){
  $('health').textContent=`${d.processing_enabled?'AI processing enabled':'Upload only — AI processing off; queued photos wait for option 3'} · ${d.paused?'Intake paused':d.session?'Visitor turn reserved':d.uploading?'Receiving photo':'Ready for next visitor'} · ${d.submissions} submissions · ${d.generated_images} generated images · Frame ${d.current_iteration} · ${(d.archive_bytes/1024**2).toFixed(1)} MB archived · ${(d.free_bytes/1024**3).toFixed(1)} GB free · Archive: ${d.archive} (${d.archive_status}) · Upload gateway: ${d.gateway} · OneDrive cloud sync: ${d.cloud_sync}`;
  if(d.display_client) $('health').textContent=`Mac display and button only · ${d.display_connected?'Connected to PC':'PC unavailable; cached playback only'} · Generation and OneDrive archive are on the PC`;
  const job=d.session;if(!job&&lastAction==='end'){lastAction=null;$('notice').textContent='';}remoteControl=!d.display_client;currentSession=job&&job.id;currentRevealed=job&&job.revealed||0;
+ const remaining=d.auto_end_remaining_seconds;
+ autoEndDeadline=job&&typeof remaining==='number'&&Number.isFinite(remaining)?Date.now()+Math.max(0,remaining)*1000:null;
+ renderAutoEnd();
  $('generation-progress').hidden=!job;
  if(job){
   const total=Math.max(1,Number(job.iterations||d.iterations||1));
@@ -75,4 +79,10 @@ async function refresh(){
 
  const f=await (await fetch('/api/frame',{headers})).json();$('caption').textContent=f.caption||(d.jobs.some(j=>j.status==='pending')?'A memory has arrived. Preparing its images.':'Waiting for a memory.');if(f.iteration)await privateImage('/frame.png',$('live'));else $('live').hidden=true;
 }
-async function poll(){try{if(token)await refresh();else $('turn-state').textContent='Private operator controls · Unlock to continue';}catch(e){$('notice').textContent=e.message;}setTimeout(poll,4000);}poll();
+function renderAutoEnd(){
+ const node=$('end-countdown');
+ node.hidden=autoEndDeadline===null;
+ if(!node.hidden){const seconds=Math.max(0,Math.ceil((autoEndDeadline-Date.now())/1000));node.textContent=seconds?`Turn ends automatically in ${seconds}s.`:'Ending turn…';}
+}
+function countdown(){renderAutoEnd();setTimeout(countdown,250);}countdown();
+async function poll(){try{if(token)await refresh();else $('turn-state').textContent='Private operator controls · Unlock to continue';}catch(e){$('notice').textContent=e.message;}setTimeout(poll,autoEndDeadline===null?4000:1000);}poll();

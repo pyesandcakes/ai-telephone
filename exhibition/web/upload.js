@@ -5,6 +5,45 @@ let active = null;
 let lastError = '';
 const savedKey = 'exhibition-upload';
 const ticketKey = 'exhibition-collection-ticket';
+// One high-detail upload; no background original transfer or new backend contract.
+async function preparePhoto(file){
+  if(typeof Image==='undefined'||!file.size)return file;
+  let image,canvas,url;
+  try{
+    image=new Image();url=URL.createObjectURL(file);
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('Photo decode timed out')),15000);
+      image.onload=()=>{clearTimeout(timer);resolve();};
+      image.onerror=()=>{clearTimeout(timer);reject(Error('Photo cannot be decoded here'));};
+      image.src=url;
+    });
+    const width=image.naturalWidth,height=image.naturalHeight;
+    if(!width||!height)return file;
+    // Avoid re-encoding already compact photos, and never upscale.
+    if(Math.max(width,height)<=2048&&file.size<=750*1024)return file;
+    const scale=Math.min(1,2048/Math.max(width,height));
+    canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+    const context=canvas.getContext('2d');if(!context)return file;
+    context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';
+    context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
+    // Browser decoding applies EXIF orientation before drawing; no second rotation.
+    context.drawImage(image,0,0,canvas.width,canvas.height);
+    const blob=await new Promise(resolve=>{
+      const timer=setTimeout(()=>resolve(null),15000);
+      try{canvas.toBlob(value=>{clearTimeout(timer);resolve(value);},'image/jpeg',0.92);}
+      catch{clearTimeout(timer);resolve(null);}
+    });
+    return blob&&blob.type==='image/jpeg'&&blob.size>0&&blob.size<file.size?blob:file;
+  }catch{
+    // HEIC/unsupported decoding, memory limits or encoder failure: use existing upload.
+    return file;
+  }finally{
+    if(image){image.onload=null;image.onerror=null;image.src='';}
+    if(url)URL.revokeObjectURL(url);
+    if(canvas){canvas.width=1;canvas.height=1;}
+  }
+}
 if(new URLSearchParams(location.hash.slice(1)).has('invite'))history.replaceState(null,'',location.pathname);
 function remember(){sessionStorage.setItem(savedKey,JSON.stringify(active));}
 function status(message, visible=false){$('status').textContent=message;$('status').classList[visible?'remove':'add']('sr-only');}
@@ -103,14 +142,16 @@ $('transfer-card').addEventListener('animationend',event=>{
 $('choose').onclick=()=>$('photo').click();
 $('photo').addEventListener('change',async()=>{
   const file=$('photo').files[0];if(!file||submitted)return;
-  lastError='';submitted=true;$('photo').disabled=true;$('choose').disabled=true;$('choose').textContent='Connecting…';status('Reserving your turn.');
+  lastError='';submitted=true;$('photo').disabled=true;$('choose').disabled=true;$('choose').textContent='Preparing…';status('Preparing your photo.');
+  const upload=await preparePhoto(file);
+  $('choose').textContent='Connecting…';status('Reserving your turn.');
   const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);
   active={key:Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(''),expires:Date.now()+210000};remember();
   let claim;
   try{const r=await get('/claim-upload',{method:'POST',headers:{'X-Upload-Key':active.key}});claim=await r.json();if(!r.ok)return failed(claim.error||'Please wait for the next turn.');}
   catch{return failed('Could not connect. Please try again.');}
   if(claim.receipt)return accepted(claim.receipt,claim.ticket);
-  if(previewURL)URL.revokeObjectURL(previewURL);previewURL=URL.createObjectURL(file);
+  if(previewURL)URL.revokeObjectURL(previewURL);previewURL=URL.createObjectURL(upload);
   $('transfer-card').classList.remove('sent');$('transfer-card').hidden=false;
   $('preview').onerror=()=>{$('preview').hidden=true;};$('preview').hidden=false;$('preview').src=previewURL;
   $('progress').value=0;$('progress').hidden=false;$('choose').textContent='Sending…';
@@ -126,7 +167,7 @@ $('photo').addEventListener('change',async()=>{
     if(request.status>=400&&request.status<500)return failed(data.error||'Please try another photo.');
     reconcile();
   };
-  request.send(file);
+  request.send(upload);
 });
 async function watch(receipt){
   if(!active||active.receipt!==receipt)return;
