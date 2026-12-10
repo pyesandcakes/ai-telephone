@@ -154,7 +154,7 @@ def handler_for(cache,token):
         def admin(self):return secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+token)
         def do_GET(self):
             path=urlparse(self.path).path
-            static={'/':'dashboard.html','/display':'display.html','/image':'display.html','/text':'display.html','/combined':'display.html','/client.js':'dashboard.js','/display.js':'display.js','/fullscreen.js':'fullscreen.js','/style.css':'style.css'}
+            static={'/':'dashboard.html','/display':'display.html','/image':'display.html','/text':'display.html','/combined':'display.html','/client.js':'dashboard.js','/display.js':'display.js','/fullscreen.js':'fullscreen.js','/style.css':'style.css','/exhibition-background.png':'exhibition-background.png'}
             if path=='/typography-state':return self.send(200,{'revision':cache.typography.snapshot()['revision']})
             if path=='/typography.css':return self.send(200,cache.typography.css(),'text/css')
             if path.startswith('/fonts/'):
@@ -162,7 +162,7 @@ def handler_for(cache,token):
                 except (OSError,ValueError):return self.send(404,{'error':'Font not found'})
             if path=='/typography.js':return self.send(200,(WEB/'typography.js').read_bytes(),'text/javascript')
             if path in static:
-                file=WEB/static[path];kind='text/html' if file.suffix=='.html' else 'text/css' if file.suffix=='.css' else 'text/javascript'
+                file=WEB/static[path];kind='image/png' if file.suffix=='.png' else 'text/html' if file.suffix=='.html' else 'text/css' if file.suffix=='.css' else 'text/javascript'
                 return self.send(200,file.read_bytes(),kind)
             if not self.admin():return self.send(401,{'error':'Open the local display link from the launcher'})
             try:
