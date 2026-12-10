@@ -7,9 +7,10 @@
 #include <esp_gap_ble_api.h>
 #include "ButtonState.h"
 #include "HidLinkState.h"
+#include "DiagnosticSpace.h"
 
 #ifndef BUTTON_PIN
-#define BUTTON_PIN 27
+#define BUTTON_PIN 32
 #endif
 #ifndef STATUS_LED_PIN
 #define STATUS_LED_PIN -1
@@ -32,6 +33,7 @@ static std::atomic<bool> connected{false}, encrypted{false}, restartAdvertising{
 static BLECharacteristic* keyboardInput;
 static BLE2902* notificationGuard;
 static ButtonState button;
+static DiagnosticSpace diagnosticSpace;
 static bool wasReady = false;
 static esp_bd_addr_t peerAddress;
 static std::atomic<bool> encryptionPending{false};
@@ -164,7 +166,7 @@ void setup() {
   advertising->start();
   Serial.printf("AI Telephone Button: GPIO%d to GND; debounce 25 ms, cooldown 650 ms.\n", BUTTON_PIN);
   Serial.println("Firmware: encrypted HID reconnect fix v2. Pair in Mac Bluetooth settings.");
-  Serial.println("GPIO transitions and key submissions are logged. Send ? for status.");
+  Serial.println("GPIO transitions and key submissions are logged. ? = status; TEST + Enter = delayed Space; PINTEST + Enter = input pull test.");
 }
 
 void loop() {
@@ -191,10 +193,45 @@ void loop() {
     previousRaw = rawPressed;
     Serial.printf("GPIO%d %s.\n", BUTTON_PIN, rawPressed ? "LOW (pressed)" : "HIGH (released)");
   }
-  if (Serial.available() && Serial.read() == '?')
-    Serial.printf("Status: connected=%d encrypted=%d local_notify=%d GPIO%d=%s\n", connected.load(), encrypted.load(), notificationGuard->getNotifications(), BUTTON_PIN, rawPressed ? "LOW" : "HIGH");
   const uint32_t now = millis();
-  switch (button.update(now, rawPressed, ready)) {
+  static char command[8] = {};
+  static uint8_t commandLength = 0;
+  bool pinProbed = false;
+  while (Serial.available()) {
+    const char character = Serial.read();
+    if (character == '?') {
+      Serial.printf("Status: connected=%d encrypted=%d local_notify=%d GPIO%d=%s\n", connected.load(), encrypted.load(), notificationGuard->getNotifications(), BUTTON_PIN, rawPressed ? "LOW" : "HIGH");
+    } else if (character == '\n' || character == '\r') {
+      command[commandLength] = 0;
+      if (strcmp(command,"TEST") == 0)
+        Serial.println(diagnosticSpace.schedule(now,ready) ? "Diagnostic Space scheduled in 5 seconds. Focus TextEdit; do not press the button." : "Diagnostic rejected: link not ready or test already pending.");
+      if (strcmp(command,"PINTEST") == 0) {
+        // Explicit USB diagnostic only. Never drive the pin as an output.
+        // Suppress physical edges and clear any key while changing weak pulls.
+        diagnosticSpace.cancel();
+        button.update(millis(),false,false);
+        if (ready) sendSpace(false);
+        pinMode(BUTTON_PIN,INPUT_PULLUP); delay(5);
+        const int up = digitalRead(BUTTON_PIN);
+        pinMode(BUTTON_PIN,INPUT_PULLDOWN); delay(5);
+        const int down = digitalRead(BUTTON_PIN);
+        pinMode(BUTTON_PIN,INPUT_PULLUP); delay(5);
+        const int restored = digitalRead(BUTTON_PIN);
+        Serial.printf("PINTEST GPIO%d: pullup=%d pulldown=%d restored=%d.\n",BUTTON_PIN,up,down,restored);
+        pinProbed = true;
+      }
+      commandLength = 0;
+    } else if (commandLength < sizeof(command)-1) command[commandLength++] = character;
+    else commandLength = 0;
+  }
+  if (pinProbed) { delay(1); return; }
+  const bool diagnosticPressed = diagnosticSpace.pressed(now,ready,rawPressed);
+  static bool previousDiagnostic = false;
+  if (diagnosticPressed != previousDiagnostic) {
+    previousDiagnostic = diagnosticPressed;
+    Serial.println(diagnosticPressed ? "Diagnostic virtual switch pressed (GPIO bypassed)." : "Diagnostic virtual switch released.");
+  }
+  switch (button.update(now, rawPressed || diagnosticPressed, ready)) {
     case ButtonState::SpaceDown: sendSpace(true); break;
     case ButtonState::SpaceUp: sendSpace(false); break;
     default: break;

@@ -11,15 +11,16 @@ before acknowledging the PC. A tunnel-hosted page still incurs its normal PC rou
 Disconnect power while wiring. Connect the button's **normally open dry switch contacts**:
 
 ```text
-ESP32 D27 (GPIO27) ───── button NO contact
+ESP32 D32 (GPIO32) ───── button NO contact
 ESP32 GND ───────────── button COM contact
 ```
 
 The GPIO uses its internal 3.3 V pull-up; pressing connects it to ground. Do not feed
 5 V into the GPIO. Illuminated buttons have separate lamp terminals: this firmware
-uses only the switch contacts. The existing wires in the supplied photo could not be
-traced reliably, so GPIO27 is a deliberate default, not a claim about their current wiring.
-Change `BUTTON_PIN=27` in `platformio.ini` if using another suitable input pin.
+uses only the switch contacts. GPIO32 is the current mapping after the user moved
+the signal wire there during the December 10 input test. Earlier GPIO27 measurements
+are retained below as history. Change `BUTTON_PIN=32` in `platformio.ini` if using
+another suitable input pin.
 
 Power the development board through its micro-USB port from the power bank. The cable
 is for power only during the exhibition. Charge percentage is not measured or invented.
@@ -178,3 +179,56 @@ and was flashed successfully. During the preceding hardware capture, neither
 three reported switch presses nor a reported GPIO27-to-GND jumper test produced
 a GPIO27 LOW transition. Physical wiring/pin identification remains unverified;
 this is not evidence that the final end-to-end keyboard test passed.
+
+## USB diagnostic commands
+
+At 115200 baud, `?` prints status. `TEST` followed by Enter explicitly schedules
+one synthetic switch press after five seconds, through the normal debounce and
+key-down/up path; no test is scheduled at boot. It is cancelled on link loss or
+if the physical input is held at the trigger time. Focus an empty test document
+before using it. It does not change wiring or send arbitrary text.
+
+`PINTEST` followed by Enter samples the configured GPIO with weak pull-up, weak
+pull-down and restored pull-up, five milliseconds apart. The pin is never driven
+as an output. It suppresses switch events during the probe and reinstates the
+connection settle/release requirement afterward. These tiny delays occur only
+when this explicit USB diagnostic is requested, not in normal button operation.
+
+The [macOS delivery tool](tools/test_macos_delivery.py) creates its own empty
+TextEdit document, checks that the pin probe typed nothing, sends the explicit
+Space test, reads only that scratch document and closes it only if empty or one
+Space. Run with the PlatformIO Python interpreter or a Python with pyserial:
+
+```sh
+python tools/test_macos_delivery.py /dev/cu.usbserial-0001
+```
+
+Live results on 2026-12-10: GPIO27 pull-up=1, pull-down=0, restored=1; the probe
+produced no text; the synthetic switch produced exactly one real Space in TextEdit
+with no BLE notification errors. This verifies the actual macOS report-delivery
+path independently of the physical switch. A successful physical switch test is
+still required. The wiring was not changed during these diagnostics.
+
+The subsequent held-switch polarity capture produced 74 identical samples:
+`pullup=1 pulldown=0 restored=1`, including the reported held interval. The test did
+not detect either active-high or active-low drive from the physical switch at
+GPIO27. Repeated probing was stopped and normal pull-up operation restored.
+The next diagnostic is a user-confirmed alternate input/header contact (GPIO32)
+or a voltage/continuity measurement; do not silently change the production pin
+mapping while the signal wire is still on GPIO27.
+
+### Current input mapping
+
+On 2026-12-10, after the GPIO27 tests above, the user moved the signal wire to
+GPIO32 while keeping ground unchanged. The current PlatformIO definition and
+source fallback are therefore **GPIO32 to GND**. Earlier GPIO27 logs are historical
+measurements, not the current wiring instructions. Physical validation on GPIO32
+is recorded separately below when available.
+
+GPIO32 follow-up: the user confirmed moving the signal wire, this mapping was
+built/flashed, and the reported two-second physical press produced no GPIO32 LOW
+transition in the capture. The user then pressed onboard EN/RESET and a second
+boot appeared in the same USB trace, confirming the board identity. A fresh direct
+GPIO32-to-board-GND contact or multimeter measurement remains outstanding; no
+end-to-end physical-switch success is claimed. The independent Bluetooth Space
+and GPIO27 pull-probe tests above passed. Current signal wiring remains GPIO32.
