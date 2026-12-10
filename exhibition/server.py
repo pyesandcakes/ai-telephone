@@ -288,6 +288,8 @@ def handler_for(manager, private=False):
                     if not isinstance(data, dict): raise ValueError('Expected an object')
                     collection = manager.collection
                     operation, code = data.get('operation'), data.get('ticket')
+                    if operation == 'history':
+                        return self.send(200, collection.history())
                     if operation == 'resolve':
                         return self.send(200, collection.resolve(code))
                     if operation == 'image':

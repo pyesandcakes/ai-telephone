@@ -1,0 +1,33 @@
+SUNMI OPERATOR UTILITY — PRIVATE RECENT HISTORY
+
+Apply to the CURRENT Windows source, preserving its local vision recovery,
+Windows HTTP response handling, display changes, settings, environments,
+credentials and archives. Do not copy an old full server.py or vision.py.
+
+1. Finish any active generation and stop the PC host.
+2. Merge operator-history.patch. It adds only Collection.history() and the
+   collection-only private API operation history. Use git apply --check when
+   available; otherwise merge the two small hunks by context.
+3. Copy the included exhibition/tests/test_collection_history.py to that path.
+4. Run the existing environment's Python:
+   python -m unittest exhibition.tests.test_collection_history exhibition.tests.test_collection exhibition.tests.test_receipt
+5. Restart the existing PC launcher. On SUNMI 0.4.0, use Operator > Session
+   history & paper > Refresh. Recent identifiers should load.
+
+No dependency, model, database or public-route change. The new operation uses
+existing private collection-only credentials and returns at most five sessions
+with committed generated frames, newest first. It returns IDs/date/count/state
+and a collection ticket, without prompts or image payloads. Selecting a session
+opens the normal gallery and creates a NEW preview/print job for intentional
+reprints. The old print job can never be restarted. Saved ticket scanning,
+selection, exact bitmap preview, native printer/audio and recovery stay intact.
+
+The local Android blank feed works independently of this PC update. It is not
+a receipt print and produces no completion chime. One small line per command,
+no feed-command backlog, 650 ms heartbeat lease and eight-second hard hold cap.
+Release/cancel/blur/leave stops future commands; one line already handed to the
+printer can finish. Printing or unresolved pending-print recovery blocks feed.
+
+Validation: four focused backend history/auth/restart/reprint tests passed;
+existing gallery harness and new utility/feed harness passed; native lease
+checks and Android assemble/lint passed. See the release validation for hardware.

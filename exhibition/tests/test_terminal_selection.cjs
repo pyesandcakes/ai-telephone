@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 function run(multi){
  const nodes={},calls=[],prints=[],timers=[],sounds=[];function node(){return {style:{},offsetHeight:1200,children:[],hidden:true,disabled:false,value:'',_text:'',set textContent(v){this._text=v;this.children=[]},get textContent(){return this._text},appendChild(c){this.children.push(c)},setAttribute(k,v){this[k]=v},classList:{add(){},remove(){}},focus(){}};}
- const context={document:{getElementById(id){return nodes[id]||(nodes[id]=node())},createElement:node},window:{scrollTo(){}},Terminal:{sound(name,event){sounds.push({name,event})},soundSettings(){},print(raw){prints.push(JSON.parse(raw))},call(id,raw){calls.push({id,...JSON.parse(raw)})}},setTimeout(fn){timers.push(fn)}};
+ const context={document:{addEventListener(){},getElementById(id){return nodes[id]||(nodes[id]=node())},createElement:node},window:{addEventListener(){},scrollTo(){}},Terminal:{paperFeed(){},sound(name,event){sounds.push({name,event})},soundSettings(){},print(raw){prints.push(JSON.parse(raw))},call(id,raw){calls.push({id,...JSON.parse(raw)})}},setTimeout(fn){timers.push(fn)}};
  vm.runInNewContext(fs.readFileSync('sunmi-terminal/app/src/main/assets/index.html','utf8').split('<script>')[1].split('</script>')[0],context);
  function respond(data){const call=calls.shift();context.window.nativeEvent('response',{id:call.id,data});return call;}
  context.window.nativeEvent('scan',{code:'1'.repeat(40)});

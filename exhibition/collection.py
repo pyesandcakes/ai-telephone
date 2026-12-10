@@ -115,6 +115,30 @@ class Collection:
             raise ValueError('Archive verification failed; ask the operator')
         return job, record, image
 
+    def history(self):
+        """Private terminal-only recent sessions; no prompts or public enumeration."""
+        with self.manager.lock:
+            jobs = [dict(job) for job in self.manager.jobs.values()
+                    if isinstance(job.get('id'), str) and re.fullmatch('[a-f0-9]{32}', job['id'])
+                    and job.get('status') not in ('rejected', 'cancelled')]
+        sessions = []
+        for job in sorted(jobs, key=lambda value: (str(value.get('submitted', '')), value['id']), reverse=True):
+            try:
+                count = sum(1 for record in self.records(job)
+                            if record.get('source') == 'generated' and type(record.get('iteration')) is int
+                            and 1 <= record['iteration'] <= 100
+                            and (self.manager.config.archive/job['id']/f"{record['iteration']:06d}.webp").is_file())
+            except (OSError, ValueError, TypeError):
+                continue
+            if not count:
+                continue
+            sessions.append({'id': job['id'], 'ticket': ticket_code(job['id']),
+                             'submitted': job.get('submitted', ''), 'generated_count': count,
+                             'status': job.get('status', ''), 'closed': bool(job.get('session_closed'))})
+            if len(sessions) == 5:
+                break
+        return {'sessions': sessions}
+
     def resolve(self, code):
         job = self.job(code)
         records = self.records(job)

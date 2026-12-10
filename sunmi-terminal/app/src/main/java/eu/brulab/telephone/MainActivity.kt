@@ -35,6 +35,10 @@ class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val printing = AtomicBoolean(false)
+    private val feedLease = PaperFeedLease()
+    private val feedInFlight = AtomicBoolean(false)
+    @Volatile private var foreground = false
+    private val feedTicker = Runnable { tickPaperFeed() }
     private val prefs by lazy { getSharedPreferences("terminal", MODE_PRIVATE) }
     private lateinit var sounds: SonicIdentity
     private var printer: SunmiPrinterService? = null
@@ -95,16 +99,19 @@ class MainActivity : Activity() {
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
     override fun onResume() {
         super.onResume()
+        foreground = true
         sounds.resume()
         val filter = IntentFilter("com.sunmi.scanner.ACTION_DATA_CODE_RECEIVED")
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(scanner,filter,RECEIVER_EXPORTED) else registerReceiver(scanner,filter)
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) stopPaperFeed()
         if (hasFocus) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
     }
-    override fun onPause() { sounds.pause(); try { scanService?.stop() } catch (_: Exception) { }; unregisterReceiver(scanner); super.onPause() }
+    override fun onPause() { foreground = false; stopPaperFeed(); sounds.pause(); try { scanService?.stop() } catch (_: Exception) { }; unregisterReceiver(scanner); super.onPause() }
     override fun onDestroy() {
+        foreground = false; stopPaperFeed()
         sounds.release()
         try { InnerPrinterManager.getInstance().unBindService(this, printerConnection) } catch (_: Exception) { }
         if (scanBound) unbindService(scanConnection)
@@ -166,6 +173,34 @@ class MainActivity : Activity() {
 
     private fun emit(event: String, data: JSONObject) {
         main.post { if (!isDestroyed) web.evaluateJavascript("window.nativeEvent(${JSONObject.quote(event)},$data);", null) }
+    }
+
+    private fun stopPaperFeed() {
+        feedLease.stop()
+        main.removeCallbacks(feedTicker)
+    }
+
+    private fun tickPaperFeed() {
+        val token = feedLease.generation()
+        if (!foreground || printing.get() || prefs.contains("pending") ||
+            !feedLease.allows(token,SystemClock.elapsedRealtime())) { stopPaperFeed(); return }
+        // Never enqueue a train of feed commands behind network/printing work.
+        if (feedInFlight.compareAndSet(false,true)) {
+            worker.execute {
+                try {
+                    if (!foreground || printing.get() || prefs.contains("pending") ||
+                        !feedLease.allows(token,SystemClock.elapsedRealtime())) return@execute
+                    val service = printer ?: throw IllegalStateException("Printer service unavailable.")
+                    require(service.updatePrinterState() == 1) { "Printer is not ready. Check the paper and cover." }
+                    // One small blank line; already submitted hardware work may finish after release.
+                    service.lineWrap(1,null)
+                    if (BuildConfig.DEBUG) android.util.Log.d("DebrisPaperFeed","one-line feed")
+                } catch (e: Exception) {
+                    main.post { stopPaperFeed(); emit("feed-error",JSONObject().put("message",e.message ?: "Paper feed failed.")) }
+                } finally { feedInFlight.set(false) }
+            }
+        }
+        main.postDelayed(feedTicker,250)
     }
 
     private fun crypto(mode: Int, bytes: ByteArray): ByteArray {
@@ -256,6 +291,23 @@ class MainActivity : Activity() {
     }
 
     inner class Bridge {
+        @JavascriptInterface fun paperFeed(action: String) {
+            main.post {
+                when (action) {
+                    "stop" -> stopPaperFeed()
+                    "keep" -> feedLease.keepAlive(SystemClock.elapsedRealtime())
+                    "start" -> {
+                        if (!foreground || printing.get() || prefs.contains("pending")) {
+                            emit("feed-error",JSONObject().put("message","Finish or check the previous print before feeding paper."))
+                        } else {
+                            main.removeCallbacks(feedTicker)
+                            feedLease.start(SystemClock.elapsedRealtime())
+                            tickPaperFeed()
+                        }
+                    }
+                }
+            }
+        }
         @JavascriptInterface fun soundSettings() { main.post { if (!printing.get()) sounds.settings() } }
         @JavascriptInterface fun sound(name: String, event: String) {
             if (event.length > 128) return
@@ -301,6 +353,7 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun print(raw: String) {
             if (!printing.compareAndSet(false,true)) return
+            main.post { stopPaperFeed() }
             worker.execute {
                 var attempted = false
                 try {

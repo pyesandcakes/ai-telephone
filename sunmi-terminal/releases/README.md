@@ -2,12 +2,13 @@
 
 | Version | Download | Checksums and validation |
 | --- | --- | --- |
+| 0.4.0 (versionCode 4) | [Operator utility APK](0.4.0/AI-Telephone-SUNMI-0.4.0.apk) | [SHA256](0.4.0/SHA256SUMS) · [Validation](0.4.0/VALIDATION.txt) |
 | 0.3.0 (versionCode 3) | [Installed/tested APK](0.3.0/AI-Telephone-SUNMI-0.3.0.apk) | [SHA256](0.3.0/SHA256SUMS) · [Validation](0.3.0/VALIDATION.txt) |
 
 On GitHub, open the APK and choose **Download raw file**. Install as an update:
 
 ```sh
-adb install -r AI-Telephone-SUNMI-0.3.0.apk
+adb install -r AI-Telephone-SUNMI-0.4.0.apk
 ```
 
 This is the tested, sideloaded development build for Android 7.1.2/API 25 and newer,
@@ -23,3 +24,6 @@ Build caches, environments and installed app data are excluded from Git.
 
 Release source is the corresponding repository commit. No duplicate Android
 source ZIP or old Mac/Windows installer bundle is required inside this folder.
+
+Version 0.4.0 adds [operator-only recent history and bounded paper feed](../docs/OPERATOR-UTILITY.md).
+History requires the small [PC update](../pc-updates/operator-utility/APPLY.txt); local paper feed does not.

@@ -1,27 +1,28 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'"><title>AI Telephone</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#08090b;color:#f5f5f7;font:17px sans-serif}button,input{font:inherit;-webkit-tap-highlight-color:transparent}input:focus{outline:none;border-color:#8faca0!important}button{-webkit-tap-highlight-color:transparent;outline:none}button:focus{outline:none;box-shadow:inset 0 0 0 2px #596477}button:active{box-shadow:inset 0 0 0 2px #8faca0}button{border:0;border-radius:28px;padding:15px 24px;background:#f1f3f8;color:#121419;margin:6px;min-height:48px}button:disabled{opacity:.4}.quiet{background:transparent;color:#a8abb5;border:1px solid #303441}header{display:flex;align-items:center;justify-content:space-between;padding:18px 20px}header strong{letter-spacing:.1em;font-size:13px}header button{padding:10px;font-size:12px;min-height:38px}main{padding:18px 22px 40px;text-align:center}h1{font-size:38px;letter-spacing:-.05em;line-height:1.04;margin:22px 0}p{color:#a8abb5;line-height:1.5}.idle{padding-top:5vh}.rings{height:130px;position:relative;margin:25px auto 50px;width:180px}.rings i{position:absolute;border:1px solid rgba(146,156,184,.35);border-radius:50%;width:100px;height:100px;left:40px;top:15px}.rings i:nth-child(2){transform:scale(1.45)}.rings i:nth-child(3){transform:scale(1.9)}[hidden]{display:none!important}.gallery{display:flex;flex-wrap:wrap;margin:20px -6px}.card{width:calc(50% - 12px);padding:0 0 10px;margin:6px;background:#14161b;color:#f5f5f7;border:2px solid #303441;border-radius:12px;overflow:hidden}.card.selected{border-color:#b7e5c8}.card img{width:100%;height:145px;object-fit:cover;display:block;margin-bottom:12px}.card span{font-size:12px}.caption{font-size:14px;text-align:left;overflow-wrap:break-word}.receipt{display:block;width:100%;max-width:384px;margin:20px auto;background:#fff}#receipt-stage{position:relative;overflow:hidden}#receipt-stage.printing{position:fixed;top:0;left:0;right:0;bottom:0;height:100vh;z-index:100;background:#08090b}#receipt-stage.printing .receipt{margin:0 auto}.receipt{will-change:transform}.receipt img{display:block;width:100%;margin:0}.message{font-size:14px;min-height:24px;color:#b7e5c8;overflow-wrap:break-word}.actions{padding-top:15px}#manual{width:100%;padding:14px;background:#14161b;color:#f5f5f7;border:1px solid #50566a;border-radius:12px;font-size:15px}#warning{border:1px solid #ed9d9d;border-radius:12px;padding:14px;font-size:14px;color:#ed9d9d}footer{margin-top:24px}.small{font-size:12px}#tools{margin-top:30px;border-top:1px solid #303441;padding-top:15px}
+*{box-sizing:border-box}body{margin:0;background:#08090b;color:#f5f5f7;font:17px sans-serif}button,input{font:inherit;-webkit-tap-highlight-color:transparent}input:focus{outline:none;border-color:#8faca0!important}button{-webkit-tap-highlight-color:transparent;outline:none}button:focus{outline:none;box-shadow:inset 0 0 0 2px #596477}button:active{box-shadow:inset 0 0 0 2px #8faca0}button{border:0;border-radius:28px;padding:15px 24px;background:#f1f3f8;color:#121419;margin:6px;min-height:48px}button:disabled{opacity:.4}.quiet{background:transparent;color:#a8abb5;border:1px solid #303441}header{display:flex;align-items:center;justify-content:space-between;padding:18px 20px}header strong{letter-spacing:.1em;font-size:13px}header button{padding:10px;font-size:12px;min-height:38px}main{padding:18px 22px 40px;text-align:center}h1{font-size:38px;letter-spacing:-.05em;line-height:1.04;margin:22px 0}p{color:#a8abb5;line-height:1.5}.idle{padding-top:5vh}.rings{height:130px;position:relative;margin:25px auto 50px;width:180px}.rings i{position:absolute;border:1px solid rgba(146,156,184,.35);border-radius:50%;width:100px;height:100px;left:40px;top:15px}.rings i:nth-child(2){transform:scale(1.45)}.rings i:nth-child(3){transform:scale(1.9)}[hidden]{display:none!important}.gallery{display:flex;flex-wrap:wrap;margin:20px -6px}.card{width:calc(50% - 12px);padding:0 0 10px;margin:6px;background:#14161b;color:#f5f5f7;border:2px solid #303441;border-radius:12px;overflow:hidden}.card.selected{border-color:#b7e5c8}.card img{width:100%;height:145px;object-fit:cover;display:block;margin-bottom:12px}.card span{font-size:12px}.caption{font-size:14px;text-align:left;overflow-wrap:break-word}.receipt{display:block;width:100%;max-width:384px;margin:20px auto;background:#fff}#receipt-stage{position:relative;overflow:hidden}#receipt-stage.printing{position:fixed;top:0;left:0;right:0;bottom:0;height:100vh;z-index:100;background:#08090b}#receipt-stage.printing .receipt{margin:0 auto}.receipt{will-change:transform}.receipt img{display:block;width:100%;margin:0}.message{font-size:14px;min-height:24px;color:#b7e5c8;overflow-wrap:break-word}.actions{padding-top:15px}#manual{width:100%;padding:14px;background:#14161b;color:#f5f5f7;border:1px solid #50566a;border-radius:12px;font-size:15px}#warning{border:1px solid #ed9d9d;border-radius:12px;padding:14px;font-size:14px;color:#ed9d9d}footer{margin-top:24px}.small{font-size:12px}#operator-screen h1{font-size:30px}.session-entry{display:block;width:100%;margin:12px 0;padding:16px;border-radius:12px;text-align:left;background:#14161b;color:#f5f5f7;border:1px solid #303441}.session-entry strong{display:block;font:14px monospace;overflow-wrap:break-word}.session-entry small{display:block;color:#a8abb5;margin-top:8px}.feed-held{border-color:#b7e5c8!important;color:#b7e5c8!important;touch-action:none;user-select:none;-webkit-user-select:none}#paper-feed{touch-action:none;user-select:none;-webkit-user-select:none}#tools{margin-top:30px;border-top:1px solid #303441;padding-top:15px}
 </style></head><body><header><strong>AI TELEPHONE</strong><button class="quiet" id="settings">Operator</button></header><main>
 <div id="warning" hidden>A previous print may have completed. Check the paper.<br><button class="quiet" id="checked">Paper checked</button></div>
 <section id="scan" class="idle"><div class="rings"><i></i><i></i><i></i></div><h1>Scan your ticket.</h1><p>Choose an interpretation to take with you.</p><button id="trigger">Scan code</button><button class="quiet" id="manual-toggle">Enter code</button><div id="entry" hidden><input id="manual" inputmode="numeric" autocomplete="off" placeholder="Collection code" aria-label="Collection code"><button id="lookup">Find ticket</button></div></section>
 <section id="gallery-screen" hidden><h1>Your interpretations.</h1><p>Select an image.</p><div id="gallery" class="gallery"></div><p id="caption" class="caption"></p><div class="actions"><button class="quiet" id="cancel">Cancel</button><button id="preview" disabled>Preview receipt</button></div></section>
 <section id="preview-screen" hidden><h1>Your receipt.</h1><div id="receipt-stage"><div id="receipt" class="receipt"></div></div><div class="actions"><button class="quiet" id="back">Back</button><button id="print">Print</button><button id="finish" hidden>Finish</button></div></section>
+<section id="operator-screen" hidden><h1>Operator utility.</h1><p class="small">Recent sessions</p><div id="session-history"></div><button class="quiet" id="history-refresh">Refresh</button><div class="actions"><button class="quiet" id="paper-feed">Feed paper</button><p class="small">Tap for a short blank feed. Hold to continue.</p></div><button class="quiet" id="utility-close">Back to scan</button></section>
 <p id="message" class="message" role="status" aria-live="polite"></p>
-<div id="tools" hidden><p class="small">Native SUNMI scanner and printer</p><button class="quiet" id="pair">Connection settings</button><button class="quiet" id="sound-settings">Sound settings</button><button class="quiet" id="camera">Camera scan</button><button class="quiet" id="diagnostics">Check hardware</button><p class="small">Hardware scan uses the device trigger. No RawBT required.</p></div>
+<div id="tools" hidden><p class="small">Native SUNMI scanner and printer</p><button class="quiet" id="utility-open">Session history &amp; paper</button><button class="quiet" id="pair">Connection settings</button><button class="quiet" id="sound-settings">Sound settings</button><button class="quiet" id="camera">Camera scan</button><button class="quiet" id="diagnostics">Check hardware</button><p class="small">Hardware scan uses the device trigger. No RawBT required.</p></div>
 </main><script>
 (function(){
 'use strict';
-var $=function(id){return document.getElementById(id);},pending={},sequence=0,ticket=null,frames=[],selection=[],preview=null,busy=false,view='scan',epoch=0,multiSelect=false,printAnimation=false,lastSoundImage=null,soundSequence=0;
+var $=function(id){return document.getElementById(id);},pending={},sequence=0,ticket=null,frames=[],selection=[],preview=null,busy=false,view='scan',epoch=0,multiSelect=false,printAnimation=false,lastSoundImage=null,soundSequence=0,utilitySession=false,feedHeld=false,feedTimer=null,feedLimit=null;
 function restoreReceipt(){printAnimation=false;$('receipt').style.transition='none';$('receipt').style.transform='translateY(0)';$('receipt-stage').style.height='';$('receipt-stage').className='';}
 function animateReceipt(duration){printAnimation=true;var stage=$('receipt-stage'),paper=$('receipt');stage.className='printing';window.scrollTo(0,0);paper.style.transition='none';paper.style.transform='translateY(0)';void paper.offsetHeight;paper.style.transition='transform '+Math.max(12000,Math.min(900000,duration))+'ms linear';paper.style.transform='translateY(-'+Math.max(0,paper.offsetHeight-(window.innerHeight||800)*0.12)+'px)';}
 
 function message(text){$('message').textContent=text||'';}
-function show(name){view=name;$('tools').hidden=true;['scan','gallery-screen','preview-screen'].forEach(function(id){$(id).hidden=id!==name;});window.scrollTo(0,0);}
+function show(name){if(name!=='operator-screen')stopPaperFeed();view=name;$('tools').hidden=true;['scan','gallery-screen','preview-screen','operator-screen'].forEach(function(id){$(id).hidden=id!==name;});window.scrollTo(0,0);}
 function call(data,done){var id=String(++sequence);pending[id]=done;Terminal.call(id,JSON.stringify(data));}
 function operation(name,data,done){data.operation=name;if(!data.ticket)data.ticket=ticket;call(data,done);}
-function reset(){lastSoundImage=null;restoreReceipt();epoch++;ticket=null;frames=[];selection=[];preview=null;busy=false;$('gallery').textContent='';$('receipt').textContent='';$('caption').textContent='';$('manual').value='';$('preview').disabled=true;$('finish').hidden=true;$('print').hidden=false;$('print').disabled=false;$('back').disabled=false;message('');show('scan');}
-function scan(code){
- if(busy||view!=='scan')return;code=code.replace(/[\s-]/g,'');if(!/^[0-9]{40}$/.test(code)){message('Enter the complete collection code.');return;}
+function reset(){utilitySession=false;stopPaperFeed();lastSoundImage=null;restoreReceipt();epoch++;ticket=null;frames=[];selection=[];preview=null;busy=false;$('gallery').textContent='';$('receipt').textContent='';$('caption').textContent='';$('manual').value='';$('preview').disabled=true;$('finish').hidden=true;$('print').hidden=false;$('print').disabled=false;$('back').disabled=false;message('');show('scan');}
+function scan(code,fromHistory){
+ if(busy||(view!=='scan'&&!(fromHistory&&view==='operator-screen')))return;utilitySession=!!fromHistory;code=code.replace(/[\s-]/g,'');if(!/^[0-9]{40}$/.test(code)){message('Enter the complete collection code.');return;}
  busy=true;ticket=code;message('Finding your images…');var version=++epoch;
  operation('resolve',{},function(error,data){if(version!==epoch)return;busy=false;if(error){ticket=null;message(error);return;}
   multiSelect=data.multi_select===true;frames=data.frames||[];if(!frames.length){message('No images are ready yet. Ask the operator, then scan again.');return;}
@@ -48,17 +49,61 @@ window.nativeEvent=function(event,data){
  if(event==='checked'){$('warning').hidden=true;reset();}
  if(event==='diagnostics')message('Android '+data.android+' · Printer '+(data.printer===1?'ready':'status '+data.printer)+' · HTTPS '+data.https+'.');
  if(event==='printing'&&busy&&preview){animateReceipt(data.duration_ms);}
+ if(event==='feed-error'){stopPaperFeed();message(data.message);}
  if(event==='printed'){
   busy=false;$('warning').hidden=!data.uncertain;message(data.message);$('back').disabled=false;$('print').hidden=true;$('finish').hidden=false;
   if(data.ok&&!data.uncertain){if(printAnimation){$('receipt').style.transition='transform 1400ms ease-in';$('receipt').style.transform='translateY(-'+($('receipt').offsetHeight+41)+'px)';}setTimeout(function(){reset();},2500);}else{restoreReceipt();}
  }
 };
+function stopPaperFeed(){
+ if(feedTimer!==null){clearInterval(feedTimer);feedTimer=null;}if(feedLimit!==null){clearTimeout(feedLimit);feedLimit=null;}
+ if(feedHeld){feedHeld=false;Terminal.paperFeed('stop');$('paper-feed').classList.remove('feed-held');}
+}
+function startPaperFeed(event){
+ if(event&&event.preventDefault)event.preventDefault();
+ if(feedHeld||busy||view!=='operator-screen')return;
+ feedHeld=true;$('paper-feed').classList.add('feed-held');Terminal.paperFeed('start');
+ feedTimer=setInterval(function(){if(feedHeld)Terminal.paperFeed('keep');},150);
+ feedLimit=setTimeout(stopPaperFeed,8000);
+}
+function openUtility(){
+ if(busy)return;stopPaperFeed();restoreReceipt();ticket=null;preview=null;selection=[];utilitySession=false;
+ var version=++epoch;show('operator-screen');busy=true;$('history-refresh').disabled=true;
+ $('session-history').textContent='';message('Loading recent sessions…');
+ operation('history',{},function(error,data){
+  if(version!==epoch||view!=='operator-screen')return;busy=false;$('history-refresh').disabled=false;
+  if(error){message(error==='Unknown collection operation'?'Update the PC host to enable session history.':error);return;}
+  var sessions=data.sessions||[];
+  sessions.forEach(function(session){var button=document.createElement('button');button.className='session-entry';
+   var label=document.createElement('strong');label.textContent=session.id.toUpperCase();button.appendChild(label);
+   var detail=document.createElement('small');var date=new Date(session.submitted);detail.textContent=(isNaN(date.getTime())?session.submitted:date.toLocaleString())+' · '+session.generated_count+' images';button.appendChild(detail);
+   button.onclick=function(){scan(session.ticket,true);};$('session-history').appendChild(button);
+  });message(sessions.length?'':'No generated sessions are available yet.');
+ });
+}
+$('utility-open').onclick=openUtility;$('history-refresh').onclick=openUtility;$('utility-close').onclick=reset;
+var feedButton=$('paper-feed');
+if(window.PointerEvent){
+ feedButton.onpointerdown=function(event){if(event.button!==undefined&&event.button!==0)return;try{feedButton.setPointerCapture(event.pointerId);}catch(ignore){}startPaperFeed(event);};
+ feedButton.onpointerup=feedButton.onpointercancel=feedButton.onlostpointercapture=feedButton.onpointerleave=stopPaperFeed;
+ window.addEventListener('pointerup',stopPaperFeed);window.addEventListener('pointercancel',stopPaperFeed);
+}else{
+ feedButton.ontouchstart=startPaperFeed;feedButton.ontouchend=feedButton.ontouchcancel=stopPaperFeed;
+ feedButton.onmousedown=startPaperFeed;feedButton.onmouseup=feedButton.onmouseleave=stopPaperFeed;
+ window.addEventListener('mouseup',stopPaperFeed);window.addEventListener('touchend',stopPaperFeed);window.addEventListener('touchcancel',stopPaperFeed);
+}
+feedButton.onkeydown=function(event){if(event.keyCode===13||event.keyCode===32)startPaperFeed(event);};
+feedButton.onkeyup=function(event){if(event.keyCode===13||event.keyCode===32){event.preventDefault();stopPaperFeed();}};
+// Feeding starts only on down, never on a synthetic click dispatched after release.
+feedButton.onclick=function(event){event.preventDefault();};
+window.addEventListener('blur',stopPaperFeed);window.addEventListener('pagehide',stopPaperFeed);
+document.addEventListener('visibilitychange',function(){if(document.hidden)stopPaperFeed();});
 $('sound-settings').onclick=function(){Terminal.soundSettings();};
-$('settings').onclick=function(){$('tools').hidden=!$('tools').hidden;};$('pair').onclick=function(){Terminal.settings();};$('diagnostics').onclick=function(){Terminal.diagnostics();};$('checked').onclick=function(){Terminal.clearUncertain();};
+$('settings').onclick=function(){stopPaperFeed();$('tools').hidden=!$('tools').hidden;};$('pair').onclick=function(){Terminal.settings();};$('diagnostics').onclick=function(){Terminal.diagnostics();};$('checked').onclick=function(){Terminal.clearUncertain();};
 $('trigger').onclick=function(){if(!busy&&view==='scan'){message('Point the scanner at the barcode.');Terminal.scan();}};
 $('camera').onclick=function(){if(!busy){reset();Terminal.camera();}};
 $('manual-toggle').onclick=function(){$('entry').hidden=!$('entry').hidden;if(!$('entry').hidden)$('manual').focus();};$('lookup').onclick=function(){scan($('manual').value);};$('manual').onkeydown=function(e){if(e.keyCode===13)scan($('manual').value);};
-$('cancel').onclick=reset;$('finish').onclick=reset;$('back').onclick=function(){if(!busy){preview=null;restoreReceipt();show('gallery-screen');}};
+$('cancel').onclick=function(){if(utilitySession&&!busy)openUtility();else reset();};$('finish').onclick=reset;$('back').onclick=function(){if(!busy){preview=null;restoreReceipt();show('gallery-screen');}};
 $('preview').onclick=function(){if(!selection.length||busy)return;busy=true;message('Preparing receipt…');var version=epoch;
  operation('preview',selection.length===1?{iteration:selection[0].iteration}:{iterations:selection.map(function(f){return f.iteration;}).sort(function(a,b){return a-b;})},function(error,data){if(version!==epoch)return;busy=false;if(error){message(error);return;}preview=data;restoreReceipt();$('receipt').textContent='';(data.pages||[{png:data.png}]).forEach(function(page){var image=document.createElement('img');image.alt='Receipt preview';image.src='data:image/png;base64,'+page.png;$('receipt').appendChild(image);});$('print').hidden=false;$('print').disabled=false;$('finish').hidden=true;show('preview-screen');message('');});
 };

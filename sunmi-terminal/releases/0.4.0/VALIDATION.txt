@@ -1,0 +1,45 @@
+SUNMI OPERATOR UTILITY — 0.4.0 / versionCode 4
+
+Installed via adb install -r on V2_PRO / Android 7.1.2 API25. Existing pairing,
+audio preferences and print recovery retained. The original three raw WAVs in
+this APK match the original audio files byte for byte. Scanner service/beeper
+configuration and receipt transaction settlement are unchanged.
+
+AUTOMATED
+- Four focused private history tests passed: last-five ordering/filtering,
+  no prompt content in listing, restart persistence, private-only auth and
+  fresh preview IDs for deliberate reprint without restarting old jobs.
+- Existing terminal selection/preview/audio/animation harness passed.
+- New utility harness passed: normal gallery/reprint route, busy/stale guards,
+  release/cancel/blur/visibility/page-exit/hard timeout stops; synthetic click
+  after pointer release or keyboard keyup cannot start another feed.
+- Native Java PaperFeedLease tests passed: release, stale queued token,
+  heartbeat expiry/no auto restart, eight-second hard cap.
+- assembleDebug and lintDebug passed using pinned Gradle8.13, AGP8.13.2,
+  Kotlin2.2.21, printerlibrary1.0.18 and Android36 platform; no new dependencies.
+
+HARDWARE
+- Operator utility opens under existing Operator controls.
+- With old live PC, clear update-needed message is shown, preserving normal scan.
+- A 1.2-second hold submitted five one-line feed commands. After release the
+  native command count remained unchanged during the subsequent idle checks.
+- User confirmed a tap advances a short amount, holding continues, and release
+  stops physical paper movement.
+- User applied the small Windows patch and restarted the host, preserving local
+  vision and HTTP fixes. Live utility showed exactly five recent identifiers,
+  submission times and generated-image counts.
+- Selecting a recent identifier opened the normal gallery (SESSION cue); image
+  selection produced SELECT and a checked card. Preview receipt reached the
+  existing Your receipt screen with Back and Print, without scanning a ticket.
+- No extra physical receipt was printed for this check; the original print
+  pipeline is unchanged. Backend tests verify fresh job IDs for deliberate
+  reprints and reject restarting completed jobs.
+
+LIMITS / RECOVERY
+- A line already submitted can finish after release; no further commands should
+  queue. Native 650ms heartbeat lease and eight-second hard cap fail closed.
+- Feed is blocked while receipt printing or a persisted uncertain print exists.
+- History page is operator-discreet, not a new cryptographic login. Backend list
+  is protected by existing private collection auth and Cloudflare Access.
+- Windows has newer local vision and HTTP fixes: apply only the provided small
+  collection/server patch; never replace the whole installation/server/vision.

@@ -15,7 +15,7 @@ It uses the native SUNMI printer library and scanner service, not RawBT.
 | [test-fixtures/](test-fixtures/) | Synthetic barcode/QR scanner fixtures |
 | [releases/](releases/) | Versioned, tested APK with checksum and validation report |
 
-Current tested APK: [0.3.0](releases/0.3.0/AI-Telephone-SUNMI-0.3.0.apk).
+Current installed APK: [0.4.0](releases/0.4.0/AI-Telephone-SUNMI-0.4.0.apk).
 The PC-side collection API and receipt renderer remain in `exhibition/`; the
 [integration map](docs/PC-INTEGRATION.md) identifies their exact source files.
 
@@ -178,3 +178,11 @@ Sound settings** for the app-only toggle, volume and previews. The scanner beep
 is untouched. [Sound design, regeneration, event policy and printer callback
 limitations](audio/README.md) are documented alongside the original assets.
 No new dependency, permission, backend or internet requirement is introduced.
+
+## Operator utility
+
+**Operator → Session history & paper** opens the discreet last-five-session list
+and short/hold blank paper feed. History opens the existing gallery and creates
+a fresh preview for a deliberate reprint. Read the [operation and stop guarantees](docs/OPERATOR-UTILITY.md)
+and apply the [small PC history patch](pc-updates/operator-utility/APPLY.txt) while
+preserving the live Windows host’s local fixes.
