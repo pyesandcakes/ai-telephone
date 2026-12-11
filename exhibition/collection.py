@@ -152,7 +152,8 @@ class Collection:
         if (not iterations or len(iterations)>100 or any(type(i) is not int or not 1<=i<=100 for i in iterations)
                 or len(set(iterations)) != len(iterations)):
             raise ValueError('Invalid image selection')
-        iterations = sorted(iterations)
+        # Every receipt begins with the original, exactly once, then selected generations.
+        iterations = sorted({1, *iterations})
         selected = [self.frame(code, i) for i in iterations]
         job = selected[0][0]
         iteration = iterations[0]

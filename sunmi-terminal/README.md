@@ -96,8 +96,10 @@ renders a 384-pixel monochrome PNG. The preview and print use identical stored
 PNG bytes, verified by SHA-256 on the terminal. Printer images are sent in
 256-row segments through SUNMI's buffered transaction API.
 
-The receipt includes the initial interpretation and selected generation's actual
-input prompt. Text is deterministically shortened at 320 characters; full text
+Every new receipt starts with the original uploaded image exactly once, followed
+by the selected generated images in chronological order. The PC enforces this
+even when only generated images were selected on the SUNMI. The receipt includes
+the initial interpretation and each selected generation's actual input prompt. Text is deterministically shortened at 320 characters; full text
 remains in the research archive. No new AI call is made for collection.
 
 Small JSON print records/PNGs live under the PC work folder's `collection/prints`,

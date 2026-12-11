@@ -66,7 +66,7 @@ class MultipleReceiptTests(unittest.TestCase):
         from exhibition.receipt import render_receipt_pages
         result = self.collection.preview(self.code,[3,2])
         record = json.loads((self.collection.root/'prints'/f"{result['job']}.json").read_text())
-        self.assertEqual(record['iterations'],[2,3])
+        self.assertEqual(record['iterations'],[1,2,3])
         self.assertEqual(result['pages'],self.collection.print_bitmap(self.code,result['job'])['pages'])
         pages = render_receipt_pages([{'image':photo((512,512)),'prompt':'Prompt '+str(i),'iteration':i} for i in range(2,12)],'Initial')
         self.assertGreater(len(pages),1)
@@ -77,6 +77,24 @@ class MultipleReceiptTests(unittest.TestCase):
         path=self.collection.root/'prints'/f"{result['job']}.png"
         path.write_bytes(b'changed')
         with self.assertRaises(ValueError):self.collection.print_bitmap(self.code,result['job'])
+
+    def test_original_is_first_even_when_only_a_generation_is_selected(self):
+        from unittest.mock import patch
+        from exhibition.receipt import render_receipt_pages
+        with patch('exhibition.collection.render_receipt_pages', wraps=render_receipt_pages) as render:
+            result=self.collection.preview(self.code,3)
+        items=render.call_args.args[0]
+        self.assertEqual([item['iteration'] for item in items],[1,3])
+        self.assertEqual(items[0]['image'],self.collection.frame(self.code,1)[2])
+        self.assertEqual(items[1]['image'],self.collection.frame(self.code,3)[2])
+        record=json.loads((self.collection.root/'prints'/f"{result['job']}.json").read_text())
+        self.assertEqual(record['iterations'],[1,3])
+
+    def test_original_is_not_duplicated_when_selected_explicitly(self):
+        for selection, expected in (([3,1,2],[1,2,3]),([1],[1])):
+            result=self.collection.preview(self.code,selection)
+            record=json.loads((self.collection.root/'prints'/f"{result['job']}.json").read_text())
+            self.assertEqual(record['iterations'],expected)
 
     def test_invalid_multiple_selections_do_not_create_jobs(self):
         for values in ([],[2,2],[True],[2,'3'],[0],[101],[2,99]):

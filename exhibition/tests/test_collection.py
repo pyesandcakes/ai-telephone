@@ -61,7 +61,7 @@ class CollectionTests(unittest.TestCase):
         with Image.open(io.BytesIO(bitmap)) as image:
             self.assertEqual(image.width,384);self.assertLessEqual(image.height,2400)
             self.assertEqual(image.mode,'1')
-        self.assertEqual(digest(bitmap),preview['sha256'])
+        self.assertEqual(digest(b''.join(base64.b64decode(page['png']) for page in preview['pages'])),preview['sha256'])
         self.assertEqual(self.collection.print_bitmap(self.code,preview['job'])['png'],preview['png'])
         self.collection.print_state(self.code,preview['job'],'printing')
         with self.assertRaises(ValueError):self.collection.print_state(self.code,preview['job'],'printing')
