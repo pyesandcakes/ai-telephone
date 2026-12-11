@@ -8,6 +8,6 @@ Existing PaperFeedLeaseTest and PlaybackGateTest: passed.
 
 Each 256-row bitmap section waits for its command and physical transaction callbacks before the next section. Command rejection and partial/uncertain output retain the persisted recovery lock; no automatic retry. The completion sound plays only after the final section and paper feed complete. No PC backend or receipt layout change.
 
-Hardware: installed in place on SUNMI V2 PRO (Android 7.1.2). Long-print paper/preview comparison pending user confirmation.
+Hardware: installed in place on SUNMI V2 PRO (Android 7.1.2). Native callbacks completed all 7,172 raster rows across 31 serialized sections and 4 pages. The receipt-complete log was recorded. Visual paper/preview comparison pending user confirmation.
 
 Known limitation: SUNMI callbacks report service/transaction completion, not an independent optical check of the paper. Printer errors, missing callbacks, paper-out and overheating still require operator attention. Splitting a receipt into transactions may slightly slow printing, and a failure can leave a partial receipt.
