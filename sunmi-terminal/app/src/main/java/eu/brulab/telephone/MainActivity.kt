@@ -391,47 +391,74 @@ class MainActivity : Activity() {
                     val estimatedDuration = (totalRows*msPerRow).toLong()+2000L
                     val printStartedAt = android.os.SystemClock.elapsedRealtime()
                     emit("printing",JSONObject().put("duration_ms",estimatedDuration.coerceIn(12000L,900000L)))
-                    service.enterPrinterBuffer(true)
-                    for (bytes in bitmaps) {
+                    android.util.Log.i("DebrisPrinter","receipt start pages=${pages.length()} rows=$totalRows")
+                    var section = 0
+                    for ((pageIndex, bytes) in bitmaps.withIndex()) {
                         val bitmap = BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: throw IllegalStateException("Invalid receipt bitmap.")
                         try {
                             var y = 0
                             while (y < bitmap.height) {
                                 val height = minOf(256,bitmap.height-y)
+                                val last = pageIndex == bitmaps.lastIndex && y+height == bitmap.height
+                                val gate = PrintSectionGate(if (last) 2 else 1)
+                                fun command(label: String) = object : InnerResultCallback() {
+                                    private val accepted = AtomicBoolean(false)
+                                    override fun onRunResult(success: Boolean) {
+                                        if (!accepted.compareAndSet(false,true)) return
+                                        if (success) gate.commandAccepted() else gate.failed("Printer rejected $label. Check the paper before retrying.")
+                                    }
+                                    override fun onReturnString(result: String?) { }
+                                    override fun onRaiseException(code: Int, message: String?) {
+                                        gate.failed("Printer $label error $code: ${message?.take(100) ?: "unknown"}. Check the paper before retrying.")
+                                    }
+                                    override fun onPrintResult(code: Int, message: String?) { if (code != 0) gate.failed("Printer $label failed (code $code).") }
+                                }
                                 val strip = Bitmap.createBitmap(bitmap,0,y,bitmap.width,height)
-                                try { service.printBitmap(strip,null) } finally { if (strip !== bitmap) strip.recycle() }
+                                section++
+                                try {
+                                    // Bound the service queue to one raster block. Long receipts must
+                                    // never enqueue every page into SUNMI's 10 MB task buffer at once.
+                                    service.enterPrinterBuffer(true)
+                                    service.printBitmap(strip,command("bitmap"))
+                                    if (last) service.lineWrap(3,command("paper feed"))
+                                    val current = section
+                                    service.exitPrinterBufferWithCallback(true,object : InnerResultCallback() {
+                                        override fun onRunResult(success: Boolean) { if (!success) gate.failed("Printer rejected section $current.") }
+                                        override fun onReturnString(result: String?) { }
+                                        override fun onRaiseException(code: Int, message: String?) { gate.failed("Printer section $current error $code. Check the paper before retrying.") }
+                                        override fun onPrintResult(code: Int, message: String?) {
+                                            android.util.Log.i("DebrisPrinter","section=$current rows=$height transaction result=$code")
+                                            gate.transactionResult(code)
+                                        }
+                                    })
+                                    gate.awaitSuccess(maxOf(60000L,height*150L+30000L))
+                                } finally { if (strip !== bitmap) strip.recycle() }
                                 y += height
                             }
                         } finally { bitmap.recycle() }
                     }
-                    service.lineWrap(3,null)
-                    val settled = AtomicBoolean(false)
-                    fun finish(state: String, message: String) {
-                        if (!settled.compareAndSet(false,true)) return
-                        // Only the transaction callback's code 0 reaches this success path.
-                        // Command acceptance, button presses, errors and timeouts never chime.
-                        if (state == "printed") main.post { sounds.play(SonicIdentity.Cue.COMPLETE,data.getString("job")) }
-                        worker.execute {
-                            if (state == "printed" && totalRows > 0) {
-                                val observed = ((android.os.SystemClock.elapsedRealtime()-printStartedAt).toFloat()/totalRows).coerceIn(3f,150f)
-                                val calibrated = if (prefs.contains("print_ms_per_row")) msPerRow*0.4f+observed*0.6f else observed
-                                prefs.edit().putFloat("print_ms_per_row",calibrated).apply()
-                            }
-                            var reported = false
-                            try { request(JSONObject().put("operation","state").put("ticket",data.getString("ticket")).put("job",data.getString("job")).put("state",state)); reported = true } catch (_: Exception) { }
-                            if (state == "printed" && reported) prefs.edit().remove("pending").commit()
-                            printing.set(false)
-                            emit("printed",JSONObject().put("ok",state=="printed").put("message",message).put("uncertain",prefs.contains("pending")))
-                        }
-                    }
-                    service.exitPrinterBufferWithCallback(true,object : InnerResultCallback() {
-                        override fun onRunResult(success: Boolean) { if (BuildConfig.DEBUG) android.util.Log.d("DebrisPrinter","command accepted=$success (not completion)") }
-                        override fun onReturnString(result: String?) { }
-                        override fun onRaiseException(code: Int, message: String?) { finish("uncertain","Printer needs attention. Check the paper before retrying.") }
-                        override fun onPrintResult(code: Int, message: String?) { if (BuildConfig.DEBUG) android.util.Log.d("DebrisPrinter","transaction result=$code"); finish(if(code==0) "printed" else "uncertain",if(code==0) "Receipt printed." else "Check the paper before retrying.") }
-                    })
-                    main.postDelayed({ finish("uncertain","No completion response. Check the paper before retrying.") },maxOf(60000L,minOf(900000L,totalRows*8+30000)))
+                    android.util.Log.i("DebrisPrinter","receipt complete sections=$section rows=$totalRows")
+                    // Only the final physically completed section can complete/chime the receipt.
+                    main.post { sounds.play(SonicIdentity.Cue.COMPLETE,data.getString("job")) }
+                    val observed = ((android.os.SystemClock.elapsedRealtime()-printStartedAt).toFloat()/totalRows).coerceIn(3f,150f)
+                    val calibrated = if (prefs.contains("print_ms_per_row")) msPerRow*0.4f+observed*0.6f else observed
+                    prefs.edit().putFloat("print_ms_per_row",calibrated).apply()
+                    var reported = false
+                    try { request(JSONObject().put("operation","state").put("ticket",data.getString("ticket")).put("job",data.getString("job")).put("state","printed")); reported = true } catch (_: Exception) { }
+                    if (reported) prefs.edit().remove("pending").commit()
+                    printing.set(false)
+                    emit("printed",JSONObject().put("ok",true).put("message","Receipt printed.").put("uncertain",prefs.contains("pending")))
+
                 } catch (e: Exception) {
+                    if (attempted) {
+                        android.util.Log.e("DebrisPrinter","receipt incomplete: ${e.message}")
+                        // A partial receipt is never retried automatically or marked successful.
+                        try { printer?.enterPrinterBuffer(true); printer?.exitPrinterBuffer(false) } catch (_: Exception) { }
+                        try {
+                            val data = JSONObject(raw)
+                            request(JSONObject().put("operation","state").put("ticket",data.getString("ticket")).put("job",data.getString("job")).put("state","uncertain"))
+                        } catch (_: Exception) { }
+                    }
                     printing.set(false)
                     emit("printed",JSONObject().put("ok",false).put("uncertain",attempted || prefs.contains("pending")).put("message",e.message ?: "Print failed. Check the paper."))
                 }

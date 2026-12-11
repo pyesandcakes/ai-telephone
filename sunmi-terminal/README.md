@@ -94,7 +94,12 @@ already enabled; those settings were inspected, not reset.
 The PC verifies the archived WebP hash, reads its original prompts/captions and
 renders a 384-pixel monochrome PNG. The preview and print use identical stored
 PNG bytes, verified by SHA-256 on the terminal. Printer images are sent in
-256-row segments through SUNMI's buffered transaction API.
+256-row sections through SUNMI's buffered transaction API. Each section must
+report both command acceptance and physical transaction completion before the
+next section is submitted, keeping long receipts below the printer task-queue
+limit. Only the final completed section triggers the completion chime. Rejected
+commands, errors and timeouts preserve the pending receipt as uncertain, with no
+automatic retry.
 
 Every new receipt starts with the original uploaded image exactly once, followed
 by the selected generated images in chronological order. The PC enforces this
@@ -188,3 +193,18 @@ and short/hold blank paper feed. History opens the existing gallery and creates
 a fresh preview for a deliberate reprint. Read the [operation and stop guarantees](docs/OPERATOR-UTILITY.md)
 and apply the [small PC history patch](pc-updates/operator-utility/APPLY.txt) while
 preserving the live Windows host’s local fixes.
+
+## Long-print queue fix (0.4.1)
+
+The previous app submitted every bitmap strip in a single transaction with null
+per-command callbacks. Long raster receipts could exceed the service task queue
+and silently omit rejected strips while the final transaction still reported
+success. Version 0.4.1 serializes bounded 256-row sections and checks each bitmap
+and final paper-feed command. Receipt layout, preview bytes, barcode scanning,
+selection, audio assets and saved pairing are unchanged. Partial output is never
+replayed automatically. No PC update is required for this APK fix.
+
+SUNMI documents a 10 MB task queue and separate command/physical-result callbacks:
+[official printer documentation](https://cdn.sunmi.com/public/generalfile/mgt-document/841c6680d673447ba9c5d9b1e1131d01.pdf),
+pages 24–25. The observed hardware cause still requires a before/after long-print
+check; callback success alone cannot establish that every physical dot is correct.
