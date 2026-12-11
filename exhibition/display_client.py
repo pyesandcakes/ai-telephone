@@ -58,7 +58,7 @@ class DisplayCache:
             current=self.state.get('revealed',0)
             ready=current>=1 and str(current+1) in self.state['frames']
             phase='idle' if not self.state['session'] else 'ready' if ready else 'complete' if self.state['status']=='completed' and current>=self.state.get('expected_frames',len(self.state['frames'])) and current>0 else 'buffering'
-            return {'phase':phase,'can_reveal':ready,'session':self.state['session'],'frame':self.state['frames'].get(str(current)),'connected':self.online}
+            return {'phase':phase,'recap_enabled':self.state.get('recap_enabled',False),'can_reveal':ready,'session':self.state['session'],'frame':self.state['frames'].get(str(current)),'connected':self.online}
     def sync_once(self):
         if not self.verified_host:
             info=json.loads(self.remote.request('/api/host-info',timeout=5))
@@ -83,6 +83,7 @@ class DisplayCache:
                 self.state={'session':jid,'revealed':data.get('revealed',0),'status':data['status'],'frames':{},'outbox':[]};self.save()
                 if old and re.fullmatch('[a-f0-9]{32}',old):shutil.rmtree(self.work/'frames'/old,ignore_errors=True)
             self.state['status']=data['status']
+            self.state['recap_enabled']=data.get('recap_enabled',False)
             self.state['expected_frames']=len(data['frames'])
             self.state['revealed']=max(self.state['revealed'],data.get('revealed',0))
         for meta in data['frames']:
@@ -133,6 +134,10 @@ class DisplayCache:
     def action(self,data):
         action=data.get('action')
         if action=='reveal':return self.advance()
+        if action=='recap_ready':
+            with self.lock:
+                if data.get('session')!=self.state['session']:raise ValueError('Stale display session')
+            return json.loads(self.remote.request('/api/display-action',json.dumps({'action':action,'session':data['session']}).encode(),timeout=5))
         if action=='end':
             with self.lock:jid=self.state['session']
             if not jid:return {'ended':True}
@@ -193,16 +198,17 @@ def handler_for(cache,token):
             except (OSError,ValueError) as error:self.send(503,{'error':str(error)})
         def do_POST(self):
             path=urlparse(self.path).path
-            if path not in ('/api/action','/api/typography','/api/fonts','/api/fonts/refresh'):return self.send(404,{'error':'Not found'})
+            if path not in ('/api/action','/api/display-action','/api/typography','/api/fonts','/api/fonts/refresh'):return self.send(404,{'error':'Not found'})
             if not self.admin():return self.send(401,{'error':'Private display controls'})
             try:
                 length=int(self.headers.get('Content-Length','0'))
                 if self.headers.get('Transfer-Encoding') or not 0<length<=(MAX_FONT if path=='/api/fonts' else 4096):raise ValueError('Invalid request')
                 raw=self.rfile.read(length)
                 if len(raw)!=length:raise ValueError('Incomplete upload')
-                if path!='/api/action':return self.send(200,cache.typography_action(path,raw))
+                if path not in ('/api/action','/api/display-action'):return self.send(200,cache.typography_action(path,raw))
                 data=json.loads(raw)
                 if not isinstance(data,dict):raise ValueError('Invalid action')
+                if path=='/api/display-action' and data.get('action')!='recap_ready':raise ValueError('Unsupported display action')
                 return self.send(200,{'ok':True,**cache.action(data)})
             except (OSError,ValueError,RuntimeError) as error:self.send(503,{'error':str(error)})
     return Handler

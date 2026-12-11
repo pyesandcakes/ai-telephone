@@ -162,7 +162,7 @@ def handler_for(manager, private=False):
                     if job:
                         for file in sorted((manager.config.work/job['id']).glob('*.display.json')):
                             frames.append(json.loads(file.read_text()))
-                    return self.send(200,{'session':job['id'] if job else None,'revealed':job.get('revealed',0) if job else 0,'status':job['status'] if job else 'idle','frames':frames})
+                    return self.send(200,{'session':job['id'] if job else None,'revealed':job.get('revealed',0) if job else 0,'status':job['status'] if job else 'idle','recap_enabled':True,'frames':frames})
             cache=re.fullmatch(r'/cache/([a-f0-9]{32})/([0-9]{6})\.webp',path)
             if private and cache:
                 with manager.lock:
@@ -201,7 +201,7 @@ def handler_for(manager, private=False):
                     job = manager.jobs.get(manager.session_id) if manager.session_id else None
                     ready = bool(job and job.get('ready_frames',0) > max(1,job.get('revealed',0)))
                     phase = 'idle' if not job else 'ready' if ready else 'complete' if job['status']=='completed' and job.get('revealed',0)>=job.get('ready_frames',1) else 'error' if job['status'] in ('error','interrupted') else 'buffering'
-                    return self.send(200, {'phase':phase,'can_reveal':ready,'session':job['id'] if job else None,'frame':manager.frame[1] if manager.frame else None})
+                    return self.send(200, {'phase':phase,'recap_enabled':True,'can_reveal':ready,'session':job['id'] if job else None,'frame':manager.frame[1] if manager.frame else None})
             if private and path == '/api/frame':
                 with manager.lock:
                     return self.send(200, manager.frame[1] if manager.frame else {})
@@ -318,6 +318,8 @@ def handler_for(manager, private=False):
                             try:
                                 if data.get('action')=='reveal':
                                     result=manager.acknowledge_display(data)
+                                elif data.get('action')=='recap_ready':
+                                    result=manager.complete_recap(data.get('session'))
                                 elif data.get('action')=='end':
                                     jid=data.get('session')
                                     if jid!=manager.session_id:

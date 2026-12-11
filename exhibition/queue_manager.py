@@ -365,12 +365,28 @@ class Manager:
         return {'accepted':True,'iteration':index}
 
     def arm_auto_end(self, job):
-        # Only the completed, fully revealed sequence starts the final viewing window.
+        # Wait for the display to finish presenting the closing gallery.
         if (job['status'] == 'completed' and job.get('ready_frames', 0) > 0
                 and job.get('revealed', 0) >= job['ready_frames']
-                and not job.get('session_closed') and 'auto_end_at' not in job):
-            job['auto_end_at'] = time.time() + 10
-            self.save(job)
+                and not job.get('session_closed') and not job.get('recap_finished_at')):
+            if not job.get('recap_pending') or 'auto_end_at' in job:
+                job.pop('auto_end_at', None)  # Migrate an older ten-second deadline.
+                job['recap_pending'] = True
+                self.save(job)
+
+    def complete_recap(self, jid):
+        if not isinstance(jid, str) or jid != self.session_id:
+            raise ValueError('Stale display session')
+        job = self.jobs[jid]
+        self.arm_auto_end(job)
+        if job.get('recap_finished_at'):
+            return {'accepted': True, 'already_applied': True}
+        if not job.get('recap_pending'):
+            raise ValueError('The full sequence has not been revealed')
+        job.update(recap_pending=False, recap_finished_at=now(), auto_end_at=time.time()+45)
+        self.save(job)
+        self.interaction(job, 'recap_presented')
+        return {'accepted': True}
 
     def end_session(self):
         if not self.session_id:

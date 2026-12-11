@@ -35,6 +35,8 @@ async function refresh(){
  if(d.display_client) $('health').textContent=`Mac display and button only · ${d.display_connected?'Connected to PC':'PC unavailable; cached playback only'} · Generation and OneDrive archive are on the PC`;
  const job=d.session;if(!job&&lastAction==='end'){lastAction=null;$('notice').textContent='';}remoteControl=!d.display_client;currentSession=job&&job.id;currentRevealed=job&&job.revealed||0;
  const remaining=d.auto_end_remaining_seconds;
+ if(job&&job.recap_pending)$('notice').textContent='Showing the closing gallery…';
+ else if($('notice').textContent==='Showing the closing gallery…')$('notice').textContent='';
  autoEndDeadline=job&&typeof remaining==='number'&&Number.isFinite(remaining)?Date.now()+Math.max(0,remaining)*1000:null;
  renderAutoEnd();
  $('generation-progress').hidden=!job;

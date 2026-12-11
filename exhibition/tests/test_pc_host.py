@@ -84,6 +84,21 @@ class PCHostTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.cache.advance()
         self.assertEqual(self.cache.state['revealed'],1)
         self.assertEqual(self.cache.state['outbox'],[])
+    def test_closing_gallery_acknowledgement_starts_host_timer_once(self):
+        jid=self.upload();self.cache.sync_once()
+        self.cache.advance();self.cache.sync_once()
+        self.cache.last_press=0;self.cache.advance();self.cache.sync_once()
+        self.assertEqual(self.cache.presentation()['phase'],'complete')
+        self.assertTrue(self.cache.presentation()['recap_enabled'])
+        self.assertTrue(self.host.manager.jobs[jid]['recap_pending'])
+        self.assertNotIn('auto_end_at',self.host.manager.jobs[jid])
+        result=self.cache.action({'action':'recap_ready','session':jid})
+        self.assertTrue(result['accepted'])
+        deadline=self.host.manager.jobs[jid]['auto_end_at']
+        self.assertGreater(deadline-time.time(),44)
+        self.cache.action({'action':'recap_ready','session':jid})
+        self.assertEqual(self.host.manager.jobs[jid]['auto_end_at'],deadline)
+
     def test_client_imports_no_image_or_model_runtime(self):
         code="import exhibition.display_client,sys; assert not any(n in sys.modules for n in ('PIL','torch','diffusers','prepare','app','exhibition.queue_manager'))"
         result=subprocess.run([sys.executable,'-c',code],capture_output=True,text=True,cwd=Path(__file__).resolve().parents[2])

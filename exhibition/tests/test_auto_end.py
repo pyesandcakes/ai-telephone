@@ -30,17 +30,21 @@ class AutoEndTests(unittest.TestCase):
         self.manager.last_press = 0
         self.manager.reveal()
 
-    def test_ten_seconds_after_last_reveal_and_not_just_generation(self):
+    def test_forty_five_seconds_after_gallery_and_not_just_generation(self):
         self.assertNotIn('auto_end_at', self.job)
         with patch('exhibition.queue_manager.time.time', return_value=100):
             self.reveal_all()
-            self.assertEqual(self.job['auto_end_at'], 110)
-        for clock in (108, 109.99):
+            self.assertTrue(self.job['recap_pending'])
+            self.assertNotIn('auto_end_at', self.job)
+        with patch('exhibition.queue_manager.time.time', return_value=105):
+            self.manager.complete_recap(self.jid)
+            self.assertEqual(self.job['auto_end_at'], 150)
+        for clock in (110, 149.99):
             with patch('exhibition.queue_manager.time.time', return_value=clock):
                 self.manager.tick()
                 self.assertEqual(self.manager.session_id, self.jid)
-                self.assertEqual(self.job['auto_end_at'], 110)
-        with patch('exhibition.queue_manager.time.time', return_value=110):
+                self.assertEqual(self.job['auto_end_at'], 150)
+        with patch('exhibition.queue_manager.time.time', return_value=150):
             self.manager.tick()
         self.assertIsNone(self.manager.session_id)
         self.assertTrue(self.job['session_closed'])
@@ -57,12 +61,13 @@ class AutoEndTests(unittest.TestCase):
     def test_restart_keeps_deadline(self):
         with patch('exhibition.queue_manager.time.time', return_value=100):
             self.reveal_all()
+            self.manager.complete_recap(self.jid)
         restored = Manager(self.config, processing_enabled=False)
         with patch('exhibition.queue_manager.time.time', return_value=105):
             restored.tick()
-            self.assertEqual(restored.jobs[self.jid]['auto_end_at'], 110)
+            self.assertEqual(restored.jobs[self.jid]['auto_end_at'], 145)
             self.assertEqual(restored.session_id, self.jid)
-        with patch('exhibition.queue_manager.time.time', return_value=110):
+        with patch('exhibition.queue_manager.time.time', return_value=150):
             restored.tick()
             self.assertIsNone(restored.session_id)
 
@@ -73,7 +78,30 @@ class AutoEndTests(unittest.TestCase):
         self.job['status'] = 'completed'
         with patch('exhibition.queue_manager.time.time', return_value=200):
             self.manager.tick()
-        self.assertEqual(self.job['auto_end_at'], 210)
+        self.assertNotIn('auto_end_at', self.job)
+        with patch('exhibition.queue_manager.time.time', return_value=203):
+            self.manager.complete_recap(self.jid)
+        self.assertEqual(self.job['auto_end_at'], 248)
+
+    def test_ack_requires_finished_sequence_and_duplicate_does_not_extend(self):
+        with self.assertRaises(ValueError):
+            self.manager.complete_recap(self.jid)
+        self.reveal_all()
+        with patch('exhibition.queue_manager.time.time', return_value=100):
+            self.manager.complete_recap(self.jid)
+        with patch('exhibition.queue_manager.time.time', return_value=120):
+            self.assertTrue(self.manager.complete_recap(self.jid)['already_applied'])
+        self.assertEqual(self.job['auto_end_at'], 145)
+        with self.assertRaises(ValueError):
+            self.manager.complete_recap('f'*32)
+
+    def test_waiting_for_gallery_survives_restart(self):
+        self.reveal_all()
+        restored = Manager(self.config, processing_enabled=False)
+        restored.tick()
+        self.assertTrue(restored.jobs[self.jid]['recap_pending'])
+        self.assertNotIn('auto_end_at', restored.jobs[self.jid])
+        self.assertEqual(restored.session_id, self.jid)
 
 
 if __name__ == '__main__':
